@@ -30,15 +30,15 @@ Client Hunter, Lead Generator and Opportunity Radar share one pipeline. They dif
 - A task row exists before any process starts. Every state change writes an event and an audit row.
 - A task is shown as `running` only while this server process holds a live `Popen` for it. After a restart it becomes `interrupted`.
 - Raw agent I/O is kept in `workspace/runs/<task>/` (`prompt.md`, `stdout.txt`, `stderr.txt`, `report.json`, `schema.json`).
-- Nothing from the database is sent to an agent except the owner's profile facts embedded in the prompt.
+- Nothing from the database is sent to an agent except the owner's profile facts embedded in the prompt, and, for a second check, that one lead's public details (title, company, source URL, dates, budget and the claimed quote). Notes, sales stage and other leads are never sent.
 
 ## Execution modes
 | Mode | Status |
 |---|---|
 | Single agent | Implemented |
-| Parallel discovery | Works by starting several tasks (one per agent or source set). No orchestration UI yet. |
-| Independent verification | Backlog B-03 |
+| Parallel discovery | Team search: every ready researcher runs the same search (`POST /api/searches`). |
+| Independent verification | Implemented: a researcher that did not find the lead re-checks it (`verify.py`) |
 | Benchmark | Done manually in Phase 0 (`workspace/benchmark/`); in-app mode is B-04 |
-| Scheduled | Backlog B-08 (Windows Task Scheduler calling the API) |
+| Scheduled | Implemented in-app: repeating searches while RAVAN is open (`campaigns.py`) |
 
 Decisions: see `docs/adr/`.

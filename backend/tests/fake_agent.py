@@ -7,6 +7,14 @@ if mode == "slow":
 if mode == "noresearch":
     print(json.dumps({"opportunities": [], "rejected": [], "queries_executed": [], "sources_searched": [],
                       "access_limitations": ["web tool failed to start"], "notes": ""})); sys.exit(0)
+if mode == "dispute":  # verification: the second AI rejects the lead
+    print(json.dumps({"opportunities": [], "rejected": [{"source_url": "https://fixture.invalid/1",
+                      "reason": "deadline 2026-10-01 has passed"}], "queries_executed": ["opened source"],
+                      "sources_searched": ["s"], "access_limitations": [], "notes": ""})); sys.exit(0)
+if mode == "unsure":  # verification: could not reach the source
+    print(json.dumps({"opportunities": [], "rejected": [], "queries_executed": ["opened source"],
+                      "sources_searched": [], "access_limitations": ["fixture.invalid returned 403"], "notes": ""}))
+    sys.exit(0)
 if mode == "garbage":
     print("not json at all"); sys.exit(1)
 print(json.dumps({"opportunities": [{

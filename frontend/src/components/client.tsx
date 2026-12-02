@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Archive, CalendarClock, Check, ChevronDown, Copy, ExternalLink, Eye, Info, Mail, MapPin, Star, Wallet, X } from 'lucide-react'
 import { api, type Lead } from '../lib/api'
-import { AGENT_SHORT, CHECK, FIT, PRIORITY, QUOTE, STAGE, TYPE } from '../lib/terms'
+import { AGENT_SHORT, CHECK, FIT, PRIORITY, QUOTE, SECOND, STAGE, TYPE } from '../lib/terms'
 import { Badge, Button, ErrorNote, ago, useFetch } from './ui'
 
 export const why = (l: Lead) => l.qualification_reason || l.signal_explanation || 'No reason recorded.'
@@ -33,6 +33,8 @@ export function ClientCard({ l, onOpen }: { l: Lead; onOpen: () => void }) {
         <div className="flex flex-wrap items-center gap-2"><PriorityDot p={l.priority} /><Badge tone="accent">{TYPE[l.opportunity_type]?.short}</Badge><FoundBy agents={l.agents} /></div>
         <h3 className="mt-2 text-[15px] leading-snug font-semibold">{clientName(l)}</h3>
         <p className="mt-0.5 line-clamp-2 text-[13px] text-text/90">{l.title}</p>
+        {l.second_check === 'disputed' && <p className="mt-1.5 text-[12px] font-medium text-bad" title={l.second_check_detail ?? ''}>⚠ {SECOND.disputed.label} — read why first</p>}
+        {l.second_check === 'confirmed' && <p className="mt-1.5 text-[12px] font-medium text-ok" title={l.second_check_detail ?? ''}>✓ {SECOND.confirmed.label} ({AGENT_SHORT[l.second_check_by ?? ''] ?? l.second_check_by})</p>}
         {l.quote_checks?.includes('not_found') && <p className="mt-1.5 text-[12px] font-medium text-bad" title={QUOTE.not_found.help}>⚠ {QUOTE.not_found.label} — check the source first</p>}
       </div>
     </div>
@@ -75,6 +77,24 @@ export function ClientDrawer({ id, onClose, onChange }: { id: number; onClose: (
     try { lead.setData(await api.patch<Lead>(`/api/leads/${id}`, body)); onChange?.() } catch (e) { setErr((e as Error).message) }
   }
   const [checking, setChecking] = useState(false)
+  const [verifying, setVerifying] = useState<string | null>(null)  // task id of a running second check
+  useEffect(() => {
+    if (!verifying) return
+    const t = window.setInterval(async () => {
+      try {
+        const task = await api.get<{ status: string; failure_reason: string | null }>(`/api/tasks/${verifying}`)
+        if (!['queued', 'running'].includes(task.status)) {
+          setVerifying(null); lead.reload(); onChange?.()
+          if (task.status !== 'succeeded') setErr(`The second check did not finish: ${task.failure_reason ?? task.status}`)
+        }
+      } catch (e) { setErr((e as Error).message); setVerifying(null) }
+    }, 5000)
+    return () => clearInterval(t)
+  }, [verifying]) // eslint-disable-line
+  async function reverify() {
+    setErr(null)
+    try { setVerifying((await api.post<{ id: string }>(`/api/leads/${id}/reverify`)).id) } catch (e) { setErr((e as Error).message) }
+  }
   async function checkQuotes() {
     setChecking(true); setErr(null)
     try { await api.post(`/api/leads/${id}/check-quotes`, {}); lead.reload(); onChange?.() } catch (e) { setErr((e as Error).message) } finally { setChecking(false) }
@@ -141,6 +161,15 @@ export function ClientDrawer({ id, onClose, onChange }: { id: number; onClose: (
             </div>)}
             <Button className="mt-1" disabled={checking} onClick={checkQuotes}>{checking ? 'Opening the source page…' : 'Check the quote on the source page'}</Button>
           </Section>}
+
+          <Section title="Second opinion">
+            {l.second_check ? <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-1.5"><Badge tone={SECOND[l.second_check].tone}>{SECOND[l.second_check].label}</Badge><Tip text={SECOND[l.second_check].help} /></div>
+              {l.second_check_detail && <p className={l.second_check === 'confirmed' ? 'italic' : ''}>{l.second_check === 'disputed' ? 'Reason: ' : ''}{l.second_check_detail}</p>}
+              <p className="text-[11px] text-muted">Checked by {AGENT_SHORT[l.second_check_by ?? ''] ?? l.second_check_by}{l.second_check_at && `, ${ago(l.second_check_at)}`}. This is an AI's opinion, not your own check.</p>
+            </div> : <p className="text-muted">Ask a different AI researcher (not the one that found this client) to open the source and check it is genuine and still open.</p>}
+            <Button className="mt-2" disabled={!!verifying} onClick={reverify}>{verifying ? 'Second AI is checking… (a few minutes; you can close this panel)' : l.second_check ? 'Check again with another AI' : 'Ask another AI to double-check'}</Button>
+          </Section>
 
           <Section title="Contact this client">
             {l.contact_channels.length ? <p>How to reach them: {l.contact_channels.join(' · ')}</p> : <p className="text-muted">No public contact details were found. Use the original post.</p>}

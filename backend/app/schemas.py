@@ -6,7 +6,7 @@ additionalProperties false, nullable via type unions.
 """
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 OppType = Literal["ACTIVE_REQUIREMENT", "EMERGING_SIGNAL", "ICP_PROSPECT"]
 Level = Literal["high", "medium", "low", "none", "unknown"]
@@ -139,12 +139,19 @@ class Profile(BaseModel):
 
 class TaskCreate(BaseModel):
     objective: str = Field(min_length=3, max_length=4000)
-    engine: Literal["client_hunter", "lead_generator", "opportunity_radar"] = "client_hunter"
+    engine: Literal["client_hunter", "lead_generator", "opportunity_radar", "verification"] = "client_hunter"
     provider: str
     profile_scope: Literal["personal", "agency", "combined"] = "combined"
     allowed_sources: list[str] = []
     freshness_days: int = Field(60, ge=1, le=730)
     timeout_s: int = Field(900, ge=60, le=3600)
+    target_lead_id: int | None = None  # required for engine 'verification'
+
+    @model_validator(mode="after")
+    def _verification_needs_lead(self):
+        if (self.engine == "verification") != (self.target_lead_id is not None):
+            raise ValueError("target_lead_id is required for verification tasks, and only for them")
+        return self
 
 
 class LeadPatch(BaseModel):

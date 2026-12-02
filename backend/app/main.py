@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from . import backup, business, campaigns, db, quotecheck, runner
+from . import backup, business, campaigns, db, quotecheck, runner, verify
 from .providers import PROVIDERS
 import csv
 import io
@@ -232,6 +232,22 @@ def get_lead(lid: int):
     return lead
 
 
+@app.post("/api/leads/{lid}/reverify", status_code=201)
+def reverify(lid: int, provider: str | None = Body(None, embed=True)):
+    """Ask a researcher that did NOT find this lead to check it independently."""
+    lead = _404(db.row(con.execute("SELECT * FROM leads WHERE id=?", (lid,)).fetchone()))
+    if con.execute("SELECT 1 FROM tasks WHERE engine='verification' AND target_lead_id=? AND status IN "
+                   "('queued','running')", (lid,)).fetchone():
+        raise HTTPException(409, "A second check of this client is already running.")
+    who = verify.pick_verifier(lead["agents"], _research_team(None), provider)
+    if not who:
+        raise HTTPException(409, "No other AI researcher is available: every ready researcher already found this "
+                                 "client, so a second opinion would not be independent.")
+    return runner.create(con, TaskCreate(objective=f"Second check of client #{lid}: {lead['title']}"[:4000],
+                                         engine="verification", provider=who, target_lead_id=lid,
+                                         freshness_days=730, timeout_s=900))
+
+
 @app.post("/api/leads/{lid}/check-quotes")
 def check_quotes(lid: int):
     _404(con.execute("SELECT 1 FROM leads WHERE id=?", (lid,)).fetchone())
@@ -411,7 +427,8 @@ def run_campaign(cid: int):
 @app.get("/api/searches")
 def list_searches(limit: int = 10):
     """Tasks grouped into searches (a team search = one batch; older single tasks = their own search)."""
-    rows = db.rows(con.execute("SELECT * FROM tasks WHERE engine != 'import' ORDER BY created_at DESC LIMIT 200"))
+    rows = db.rows(con.execute("SELECT * FROM tasks WHERE engine NOT IN ('import', 'verification') "
+                               "ORDER BY created_at DESC LIMIT 200"))
     names = {r[0]: r[1] for r in con.execute("SELECT id, name FROM campaigns")}
     groups: dict[str, list] = {}
     for t in rows:

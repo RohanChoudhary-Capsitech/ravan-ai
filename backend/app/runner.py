@@ -15,7 +15,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from . import db, ingest, quotecheck
+from . import db, ingest, quotecheck, verify
 from .providers import PROVIDERS
 from .schemas import Profile, ResearchReport, TaskCreate
 
@@ -53,6 +53,8 @@ def build_prompt(con, t: dict) -> str:
         else "Any permitted public source."
     vals = dict(today=date.today().isoformat(), freshness_days=t["freshness_days"], objective=t["objective"],
                 profile_facts=profile_facts(con, t["profile_scope"]), sources=sources)
+    if t["engine"] == "verification":
+        vals["lead"] = verify.lead_brief(con, t["target_lead_id"])
     common = (PROMPTS / "_common.md").read_text(encoding="utf-8")
     engine = (PROMPTS / f"{t['engine']}.md").read_text(encoding="utf-8")
     # str.replace, not str.format: objectives may legitimately contain braces
@@ -76,10 +78,10 @@ def create(con, req: TaskCreate, batch_id: str | None = None, campaign_id: int |
         raise ValueError(f"provider '{req.provider}' is not installed")
     tid = time.strftime("T%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
     con.execute("""INSERT INTO tasks(id, objective, engine, provider, profile_scope, allowed_sources, freshness_days,
-                   timeout_s, status, created_at, batch_id, stage, campaign_id)
-                   VALUES (?,?,?,?,?,?,?,?, 'queued', ?, ?, 'queued', ?)""",
+                   timeout_s, status, created_at, batch_id, stage, campaign_id, target_lead_id)
+                   VALUES (?,?,?,?,?,?,?,?, 'queued', ?, ?, 'queued', ?, ?)""",
                 (tid, req.objective, req.engine, req.provider, req.profile_scope, json.dumps(req.allowed_sources),
-                 req.freshness_days, req.timeout_s, db.now(), batch_id, campaign_id))
+                 req.freshness_days, req.timeout_s, db.now(), batch_id, campaign_id, req.target_lead_id))
     db.audit(con, "task", tid, "created", req.model_dump())
     con.commit()
     _cancel[tid] = threading.Event()
@@ -186,6 +188,13 @@ def _execute(con, tid: str):
         return _finish(con, tid, "failed", f"no research performed: {why}"[:1000],
                        {"duration_s": secs, "usage": usage, "access_limitations": report.access_limitations,
                         "notes": report.notes})
+    if t["engine"] == "verification":  # a second opinion on one lead: never ingested as new leads
+        set_stage(con, tid, "organising", "comparing the second check with the original report")
+        result = verify.apply(con, t, report)
+        log(con, tid, f"second AI check: {result['verdict']}: {result['detail']}"[:1000])
+        return _finish(con, tid, "succeeded", None, {"duration_s": secs, "usage": usage, **result,
+                                                      "queries": report.queries_executed,
+                                                      "access_limitations": report.access_limitations})
     set_stage(con, tid, "organising", f"{len(report.opportunities)} candidates passed validation; "
                                       "removing duplicates and ranking")
     stats = ingest.ingest_report(con, report, tid, t["provider"], t["freshness_days"])

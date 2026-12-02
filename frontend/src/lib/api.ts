@@ -9,7 +9,9 @@ export interface Lead {
   signal_explanation: string | null; alternative_explanations: string | null; contact_channels: string[]
   red_flags: string[]; missing_info: string[]; next_action: string | null; score: number | null
   score_breakdown: Record<string, unknown>; score_override: number | null; override_reason: string | null
-  agents: string[]; quote_checks?: string | null; last_verified: string | null; is_mock: number; created_at: string; updated_at: string
+  agents: string[]; quote_checks?: string | null
+  second_check: 'confirmed' | 'disputed' | 'inconclusive' | null; second_check_detail: string | null; second_check_by: string | null; second_check_at: string | null; second_check_task: string | null
+  last_verified: string | null; is_mock: number; created_at: string; updated_at: string
   priority: 'high' | 'medium' | 'low' | 'closed'; follow_up_on: string | null; outreach_draft: string | null
   evidence?: { id: number; source_url: string; quote: string; paid_evidence: string | null; provider: string; task_id: string; captured_at: string
     check_status: QuoteCheck | null; check_detail: string | null; checked_at: string | null }[]

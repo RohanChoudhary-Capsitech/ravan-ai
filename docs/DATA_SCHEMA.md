@@ -19,6 +19,7 @@ Global Lead Report Standard v1.0 (`COMMUNITY_LEADS.json`) is mapped by `ingest.f
 | `task_events` | Real progress events, also streamed over SSE. |
 | `leads` | One row per canonical URL. These dimensions are independent: `opportunity_type`, `fulfillment`, `verification_status`, `opportunity_state`, `sales_stage`. Score plus an optional override with a reason. `is_mock` keeps test data out of every default view. |
 | `evidence` | Every quote from every agent and task. Never overwritten. Unique on (lead, url, quote). Quote-check result in `check_status` (match / partial / not_found / cannot_check), `check_detail`, `checked_at`. |
+| `leads.second_check*` | Second-AI verdict: `second_check` (confirmed / disputed / inconclusive), `_detail` (its own quote or reason), `_by` (provider), `_at`, `_task`. Set by a `tasks` row with `engine='verification'` and `target_lead_id`. Never changes `verification_status` or `agents`. |
 | `campaigns` | Saved searches: name, engine, objective, sources, freshness, `every_days` (0 = run on request, 1 = daily, 7 = weekly), `enabled`, `last_run_at`. Tasks started by one carry `tasks.campaign_id`. Deleting a saved search keeps its past searches and clients. |
 | `duplicate_candidates` | Possible cross-source duplicates for manual review. |
 | `rejections` | Items agents looked at and excluded, with the reason. |

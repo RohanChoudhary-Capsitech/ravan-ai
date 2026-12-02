@@ -170,6 +170,11 @@ MIGRATIONS = [  # additive only; existing rows are kept
     ("leads", "follow_up_on", "TEXT"),
     ("leads", "outreach_draft", "TEXT"),
     ("tasks", "campaign_id", "INTEGER"),
+    ("leads", "second_check", "TEXT"),  # confirmed | disputed | inconclusive (verify.py)
+    ("leads", "second_check_detail", "TEXT"),
+    ("leads", "second_check_by", "TEXT"),
+    ("leads", "second_check_at", "TEXT"),
+    ("leads", "second_check_task", "TEXT"),
     ("evidence", "check_status", "TEXT"),  # match | partial | not_found | cannot_check (quotecheck.py)
     ("evidence", "check_detail", "TEXT"),
     ("evidence", "checked_at", "TEXT"),

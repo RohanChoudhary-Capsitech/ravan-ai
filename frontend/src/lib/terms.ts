@@ -53,6 +53,13 @@ export const QUOTE: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' 
   cannot_check: { label: 'Could not check automatically', tone: 'muted', help: 'The site blocks automatic reading, needs a login, or is a PDF. Open the source yourself.' },
 }
 
+// A different AI researcher re-checked the lead from scratch (backend verify.py). Never the owner's "Checked by you".
+export const SECOND: Record<string, { label: string; tone: 'ok' | 'bad' | 'muted'; help: string }> = {
+  confirmed: { label: 'Confirmed by a second AI', tone: 'ok', help: 'Another AI researcher, which did not find this client, opened the source itself and found it genuine and still open.' },
+  disputed: { label: 'Second AI disagrees', tone: 'bad', help: 'Another AI researcher checked this client and thinks it is not genuine, expired or unsuitable. Read its reason before acting.' },
+  inconclusive: { label: 'Second AI could not decide', tone: 'muted', help: 'Another AI researcher could not reach the source or could not tell. Check the source yourself.' },
+}
+
 export const SEARCH_KIND: Record<string, { title: string; desc: string }> = {
   client_hunter: { title: 'Find Clients Now', desc: 'Find businesses and people publicly asking for a developer or studio right now.' },
   lead_generator: { title: 'Find Potential Customers', desc: 'Find businesses that fit your ideal client, even if they have not asked yet.' },

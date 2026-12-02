@@ -18,7 +18,7 @@
 | `.gitignore` excludes `data/`, `workspace/runs/`, `.venv`, `.env*` | repo root |
 
 ## Data shared with cloud agents
-A research task sends **the objective, the selected profile facts, and the source list** to the chosen agent's vendor (Anthropic, OpenAI or Google) under the owner's account. The lead database is never sent. The task form says this before each run.
+A research task sends **the objective, the selected profile facts, and the source list** to the chosen agent's vendor (Anthropic, OpenAI or Google) under the owner's account. The lead database is never sent. Exception: "Ask another AI to double-check" sends that one lead's public details (title, company, source URL, dates, budget, claimed quote) to the second agent; never notes, sales stage or other leads. The task form says this before each run.
 
 ## Backups
 `data/backups/` holds up to 10 snapshots (`sqlite3` online backup API) with a JSON manifest each: once a day at startup, on demand, and automatically before every restore so a restore can be undone. Backups stay on this computer and are git-ignored (`data/`). Restore accepts only RAVAN's own file names (no paths), checks `PRAGMA integrity_check` first, and is refused while a search is running. Backups are not encrypted, the same as the live database.
