@@ -17,9 +17,9 @@ export function useFetch<T>(url: string | null, deps: unknown[] = []) {
 
 export function Card({ title, actions, children, className = '' }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border border-line bg-surface ${className}`}>
-      {title && <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-        <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">{title}</h2>{actions}
+    <section className={`rounded-2xl border border-line bg-surface ${className}`}>
+      {title && <header className="flex items-center justify-between gap-2 border-b border-line px-5 py-3">
+        <h2 className="text-[14px] font-semibold">{title}</h2>{actions}
       </header>}
       <div className="p-4">{children}</div>
     </section>
@@ -28,12 +28,12 @@ export function Card({ title, actions, children, className = '' }: { title?: Rea
 
 export function Button({ children, variant = 'default', ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'ghost' | 'danger' }) {
   const v = {
-    default: 'border border-line bg-raised hover:border-primary',
-    primary: 'bg-primary text-white hover:brightness-110',
+    default: 'border border-line bg-surface hover:border-primary hover:text-accent',
+    primary: 'bg-primary text-white shadow-sm shadow-primary/30 hover:brightness-110',
     ghost: 'hover:bg-raised text-muted hover:text-text',
     danger: 'border border-line bg-raised text-bad hover:border-bad',
   }[variant]
-  return <button {...p} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition disabled:opacity-40 disabled:pointer-events-none ${v} ${p.className ?? ''}`}>{children}</button>
+  return <button {...p} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition disabled:opacity-40 disabled:pointer-events-none ${v} ${p.className ?? ''}`}>{children}</button>
 }
 
 const TONES: Record<string, string> = {

@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+### Changed
+- New look: clean white-and-blue design by default (blue accents, white cards with soft shadows, rounded buttons, a glowing dashboard header, blue logo). Dark mode is still one click away (moon icon, bottom-left) and is now navy-blue. People who had the old purple dark theme saved start on the new light design.
 ### Added
 - Duplicate merge (B-07): a client panel shows "Possibly the same client" with "Same client: combine into this one" and "Not the same". Merging moves the other entry's quotes, notes, search links, history and second-AI check, fills missing details (deadline, budget, contacts...), keeps the further sales stage and your own check, and removes the other entry. Its link is remembered, so later searches that find it update the kept client. A full copy of the removed entry stays in the history. `POST /api/duplicates/{id}/merged?keep=<lead id>`. 3 new tests (71 total).
 - Second opinion (B-03): "Ask another AI to double-check" on a client panel starts a verification run on a researcher that did NOT find the client (`POST /api/leads/{id}/reverify`). It opens the source itself and reports confirmed (with its own quote; notes a different deadline), disputed (with the reason) or could-not-decide. Shown in a "Second opinion" section and on client cards. It never sets "Checked by you", never changes "Found by", and is never listed as a search. Refused when every ready researcher already found the client. 6 new tests (68 total).

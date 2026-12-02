@@ -30,13 +30,14 @@ export default function Dashboard() {
 
   return <div className="mx-auto flex max-w-7xl flex-col gap-6 px-8 py-7">
     {/* What the product is + what it's doing now */}
-    <section className="relative overflow-hidden rounded-2xl border border-line bg-gradient-to-br from-primary/25 via-surface to-surface p-7">
+    <section className="hero-glow relative overflow-hidden rounded-3xl border border-line p-8 shadow-[var(--shadow-card)]">
       <div className="max-w-3xl">
-        <h1 className="text-2xl font-semibold tracking-tight">Find clients who need software and game development — before your competitors do.</h1>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-[12px] font-medium text-accent">AI research team · runs on your PC</span>
+        <h1 className="mt-3 text-3xl leading-tight font-bold tracking-tight">Find clients who need software and game development — before your competitors do.</h1>
         <p className="mt-2 text-[14px] text-muted">RAVAN AI's research team searches the web for businesses asking for developers, businesses that fit your ideal client, and companies whose news suggests they will need help soon. You review the results and decide whom to contact.</p>
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <a href={href('find')} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 font-medium text-white shadow-lg shadow-primary/30 hover:brightness-110"><Search size={16} />Find clients now</a>
+        <a href={href('find')} className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-lg shadow-primary/30 hover:brightness-110"><Search size={16} />Find clients now</a>
         <StatusLine running={running.length} last={last} />
       </div>
     </section>

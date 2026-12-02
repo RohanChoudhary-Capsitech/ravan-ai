@@ -46,11 +46,12 @@ const store = { get: (k: string, d: string) => { try { return localStorage.getIt
 
 export default function App() {
   const [route, setRoute] = useState(parse)
-  const [theme, setTheme] = useState(() => store.get('theme', 'dark'))
+  // new key: the white-and-blue design is the default even for people who had the old dark theme saved
+  const [theme, setTheme] = useState(() => store.get('theme-v2', 'light'))
   const [advanced, setAdvanced] = useState(() => store.get('view', 'business') === 'advanced')
   const [settings, setSettings] = useState<AppSettings | null>(null)
   useEffect(() => { const f = () => setRoute(parse()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
-  useEffect(() => { document.documentElement.dataset.theme = theme; store.set('theme', theme) }, [theme])
+  useEffect(() => { document.documentElement.dataset.theme = theme; store.set('theme-v2', theme) }, [theme])
   useEffect(() => { store.set('view', advanced ? 'advanced' : 'business') }, [advanced])
   useEffect(() => { api.get<AppSettings>('/api/settings').then(setSettings).catch(() => setSettings({ work_mode: 'both', onboarded: true })) }, [])
 
@@ -61,7 +62,7 @@ export default function App() {
   const NavItem = ({ n }: { n: { id: string; label: string; icon: typeof Search } }) => {
     const active = route.page === n.id
     return <li><a href={`#/${n.id}`} aria-current={active ? 'page' : undefined}
-      className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] ${active ? 'bg-primary/20 font-medium text-text' : 'text-muted hover:bg-raised hover:text-text'}`}>
+      className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] ${active ? 'bg-primary/10 font-semibold text-accent' : 'text-muted hover:bg-raised hover:text-text'}`}>
       <n.icon size={16} className={active ? 'text-accent' : ''} />{n.label}</a></li>
   }
 
@@ -71,7 +72,7 @@ export default function App() {
         <a href="#/dashboard" className="flex items-center gap-2.5 px-4 py-4">
           <img src="/ravan.svg" alt="" className="h-8 w-8" />
           <div>
-            <div className="text-[15px] font-bold tracking-[0.18em]">RAVAN<span className="text-accent"> AI</span></div>
+            <div className="text-[15px] font-bold tracking-[0.18em]">RAVAN<span className="text-primary"> AI</span></div>
             <div className="text-[10px] text-muted">Beyond leads. Ahead of demand.</div>
           </div>
         </a>
@@ -113,7 +114,7 @@ export default function App() {
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) {
   return <header className="flex flex-wrap items-end justify-between gap-3 px-8 pt-7 pb-5">
-    <div><h1 className="text-xl font-semibold tracking-tight">{title}</h1>{subtitle && <p className="mt-1 max-w-2xl text-[13px] text-muted">{subtitle}</p>}</div>
+    <div><h1 className="text-2xl font-bold tracking-tight">{title}</h1>{subtitle && <p className="mt-1 max-w-2xl text-[13px] text-muted">{subtitle}</p>}</div>
     {actions}
   </header>
 }

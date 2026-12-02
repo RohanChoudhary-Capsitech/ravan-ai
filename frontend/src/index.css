@@ -1,44 +1,51 @@
 @import "tailwindcss";
 
-/* RAVAN palette. Dark first; light via [data-theme=light]. */
+/* RAVAN palette: light (white + blue) by default; dark (navy) via [data-theme=dark]. */
 @theme {
-  --color-bg: #0A0912;
-  --color-side: #100E1A;
-  --color-surface: #14111F;
-  --color-raised: #1B1729;
-  --color-primary: #7954D9;
-  --color-accent: #BCA9FF;
-  --color-text: #F5F1FF;
-  --color-muted: #B5AEC8;
-  --color-line: #2C263E;
-  --color-ok: #4ADE9A;
-  --color-warn: #F5C46B;
-  --color-bad: #F47A8C;
+  --color-bg: #F6F8FC;
+  --color-side: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-raised: #F1F5F9;
+  --color-primary: #2563EB;
+  --color-accent: #1D4ED8;
+  --color-text: #0F172A;
+  --color-muted: #5B6B82;
+  --color-line: #E2E8F0;
+  --color-ok: #047857;
+  --color-warn: #B45309;
+  --color-bad: #DC2626;
   --font-sans: "Geist", "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Geist Mono", "Cascadia Code", Consolas, monospace;
 }
-:root[data-theme="light"] {
-  --color-bg: #F7F5FC;
-  --color-side: #EFEBF8;
-  --color-surface: #FFFFFF;
-  --color-raised: #F3F0FA;
-  --color-primary: #6741C9;
-  --color-accent: #5B3BB5;
-  --color-text: #17131F;
-  --color-muted: #5E5670;
-  --color-line: #DDD6EC;
-  --color-ok: #138A55;
-  --color-warn: #A86A00;
-  --color-bad: #C02945;
+:root { --shadow-card: 0 1px 2px rgb(15 23 42 / 4%), 0 10px 30px -14px rgb(37 99 235 / 18%); --glow: rgb(37 99 235 / 9%); }
+:root[data-theme="dark"] {
+  --color-bg: #0A0F1C;
+  --color-side: #0D1424;
+  --color-surface: #111A2E;
+  --color-raised: #17223A;
+  --color-primary: #3B82F6;
+  --color-accent: #93C5FD;
+  --color-text: #F1F5F9;
+  --color-muted: #9AA8BF;
+  --color-line: #22304D;
+  --color-ok: #34D399;
+  --color-warn: #FBBF24;
+  --color-bad: #F87171;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 30%);
+  --glow: rgb(59 130 246 / 14%);
 }
 /* In the base layer so Tailwind utilities (e.g. pl-8) can override these defaults. */
 @layer base {
   html, body, #root { height: 100%; }
-  body { background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); font-size: 14px; -webkit-font-smoothing: antialiased; }
+  body { background: radial-gradient(1100px 520px at 75% -8%, var(--glow), transparent 70%), var(--color-bg); color: var(--color-text); font-family: var(--font-sans); font-size: 14px; -webkit-font-smoothing: antialiased; }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 4px; }
   ::selection { background: color-mix(in srgb, var(--color-primary) 45%, transparent); }
-  input, select, textarea { background: var(--color-bg); border: 1px solid var(--color-line); border-radius: 6px; padding: 6px 10px; color: var(--color-text); }
-  input:focus, select:focus, textarea:focus { border-color: var(--color-primary); outline: none; }
+  input, select, textarea { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 8px; padding: 6px 10px; color: var(--color-text); }
+  input:focus, select:focus, textarea:focus { border-color: var(--color-primary); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent); }
+  /* every card-like surface gets the same soft, blue-tinted shadow */
+  .bg-surface { box-shadow: var(--shadow-card); }
+  /* soft blue glow behind page heroes */
+  .hero-glow { background: radial-gradient(700px 260px at 85% 0%, color-mix(in srgb, var(--color-primary) 16%, transparent), transparent 70%), radial-gradient(500px 220px at 0% 100%, color-mix(in srgb, var(--color-primary) 8%, transparent), transparent 70%), var(--color-surface); }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: var(--color-line); border-radius: 6px; }
 }
