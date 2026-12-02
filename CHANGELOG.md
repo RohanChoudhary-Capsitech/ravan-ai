@@ -2,6 +2,8 @@
 
 ## Unreleased
 ### Added
+- The quote checker now reads PDFs (tenders, company filings) with pypdf (free, BSD-3): up to 15 MB and 80 pages. Scanned-image, password-protected and broken PDFs are reported as "could not check". Detected by content type or the `%PDF-` header, so PDFs without `.pdf` in the URL work too. The real NSE India filing that could not be checked before now shows "Quote found on the page". 5 new tests (76 total).
+### Added
 - UI tests (B-11): 12 Playwright tests (`npm run test:ui`) covering the main Business View flows against a throwaway database and a test-only fixture agent (`RAVAN_FIXTURE_AGENT=1`), using the installed Edge. Any JavaScript error fails a test.
 ### Fixed
 - Two backend tests failed on a fresh clone because they read real prospect data that is not in git; they now skip with a clear reason.

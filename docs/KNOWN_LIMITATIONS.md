@@ -24,7 +24,7 @@
 - No frontend automated tests yet (B-11).
 
 ## Sources
-- Reddit is unreachable by Claude's WebFetch; tendersontime.com returned 403; some RFP PDFs cannot be extracted. These show up per run as access limitations.
+- Reddit is unreachable by Claude's WebFetch; tendersontime.com returned 403; some RFP PDFs cannot be extracted. These show up per run as access limitations. (RAVAN's own quote checker reads text PDFs; scanned-image and password-protected PDFs are reported as "could not check".)
 - LinkedIn, Discord and X are manual or public-search only, by policy.
 
 - Repeating searches run only while RAVAN is open. A search that came due while it was closed runs once, about a minute after RAVAN starts. Each run uses the agents' subscription quota like a manual search.

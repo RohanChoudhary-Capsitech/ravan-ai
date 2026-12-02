@@ -4,9 +4,11 @@ No AI involved. Results per evidence row:
   match        - the quote's words appear on the page in the same order
   partial      - most of the quote's words are on the page, but not as one exact passage (paraphrase?)
   not_found    - the page loaded but the quote is not there (possible fabrication, or the page changed)
-  cannot_check - blocked (403/401/429), PDF, login/JS-only page, timeout, private address, too large
+  cannot_check - blocked (403/401/429), scanned or locked PDF, login/JS-only page, timeout, private address, too large
+PDFs (tenders, filings) are read with pypdf.
 """
 import html
+import io
 import ipaddress
 import re
 import socket
@@ -14,10 +16,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from pypdf import PdfReader
+
 from . import db
 
 TIMEOUT = 15
 MAX_BYTES = 3_000_000
+MAX_PDF_BYTES = 15_000_000  # tender documents are often several MB
+MAX_PDF_PAGES = 80
 MAX_REDIRECTS = 5
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) RAVAN-AI-quote-check/0.3"
 
@@ -72,15 +78,32 @@ def fetch_text(url: str) -> str:
             raise CannotCheck(f"page could not be loaded ({getattr(e, 'reason', e)})")
         with resp:
             ctype = resp.headers.get("Content-Type", "")
-            if "pdf" in ctype or url.lower().split("?")[0].endswith(".pdf"):
-                # shortcut: no PDF text extraction (would need a dependency); add pypdf if tenders matter
-                raise CannotCheck("PDF documents are not checked automatically yet")
-            body = resp.read(MAX_BYTES + 1)
-        if len(body) > MAX_BYTES:
-            raise CannotCheck("page is too large")
+            is_pdf = "pdf" in ctype.lower() or url.lower().split("?")[0].endswith(".pdf")
+            limit = MAX_PDF_BYTES if is_pdf else MAX_BYTES
+            body = resp.read(limit + 1)
+        if len(body) > limit:
+            raise CannotCheck("document is too large" if is_pdf else "page is too large")
+        if is_pdf or body.startswith(b"%PDF-"):
+            return pdf_text(body)
         charset = re.search(r"charset=([\w-]+)", ctype)
         return page_text(body.decode(charset.group(1) if charset else "utf-8", errors="replace"))
     raise CannotCheck("too many redirects")
+
+
+def pdf_text(data: bytes) -> str:
+    """Text of the first MAX_PDF_PAGES pages. Untrusted input: any parser failure is 'cannot check'."""
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted and not reader.decrypt(""):  # many PDFs are 'encrypted' with an empty password
+            raise CannotCheck("this PDF is password-protected")
+        text = "\n".join((page.extract_text() or "") for page in reader.pages[:MAX_PDF_PAGES])
+    except CannotCheck:
+        raise
+    except Exception as e:
+        raise CannotCheck(f"this PDF could not be read ({type(e).__name__})")
+    if len(text.split()) < 30:
+        raise CannotCheck("this PDF has no readable text (probably a scanned image)")
+    return text
 
 
 def page_text(raw: str) -> str:

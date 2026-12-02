@@ -50,7 +50,7 @@ export const QUOTE: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' 
   match: { label: 'Quote found on the page', tone: 'ok', help: 'RAVAN opened the original page and found these exact words.' },
   partial: { label: 'Similar words found', tone: 'warn', help: 'Most of the words are on the page, but not exactly as quoted. The AI may have paraphrased. Read the source.' },
   not_found: { label: 'Quote NOT found on the page', tone: 'bad', help: 'The page loaded but these words are not on it. The AI may have made it up, or the post was edited. Check before acting.' },
-  cannot_check: { label: 'Could not check automatically', tone: 'muted', help: 'The site blocks automatic reading, needs a login, or is a PDF. Open the source yourself.' },
+  cannot_check: { label: 'Could not check automatically', tone: 'muted', help: 'The site blocks automatic reading, needs a login, or is a scanned or locked PDF. Open the source yourself.' },
 }
 
 // A different AI researcher re-checked the lead from scratch (backend verify.py). Never the owner's "Checked by you".

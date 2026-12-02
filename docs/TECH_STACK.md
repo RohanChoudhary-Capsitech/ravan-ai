@@ -1,7 +1,7 @@
 # Tech stack
 | Layer | Choice | Notes |
 |---|---|---|
-| Backend | Python 3.14 (3.12+ supported), FastAPI, Pydantic v2, Uvicorn | REST + SSE |
+| Backend | Python 3.14 (3.12+ supported), FastAPI, Pydantic v2, Uvicorn, pypdf | REST + SSE; pypdf reads PDFs for the quote checker |
 | Storage | SQLite via stdlib `sqlite3`, WAL | ADR 0002 |
 | Agent execution | `subprocess.Popen` per task in a worker thread | ADR 0003 |
 | Agent contract | JSON Schema `ravan.report.v1` + Pydantic validation | `schemas.py` |

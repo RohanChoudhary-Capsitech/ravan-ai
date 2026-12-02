@@ -72,3 +72,80 @@ def test_legacy_summary_is_not_flagged_as_fabricated(client, monkeypatch):
     assert client.post(f"/api/leads/{lead['id']}/check-quotes").json() == {"cannot_check": 1}
     ev = client.get(f"/api/leads/{lead['id']}").json()["evidence"][0]
     assert "summary" in ev["check_detail"]
+
+
+# ---- PDFs (tenders, filings) ----
+def make_pdf(lines: list[str]) -> bytes:
+    """A minimal real PDF with one page of Helvetica text; offsets in the xref table are computed."""
+    ops = "BT /F1 11 Tf 14 TL 50 780 Td " + " ".join(f"({l}) Tj T*" for l in lines) + " ET"
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 4 0 R "
+            "/Resources << /Font << /F1 5 0 R >> >> >>",
+            f"<< /Length {len(ops)} >>\nstream\n{ops}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    return out + f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+
+
+TENDER = ["The Authority intends to procure game development services",
+          "for the production of digital training modules.", "Deadline for tenders: 17 December 2026."] + \
+         [f"Section {i}: general conditions apply to all suppliers and lots." for i in range(6)]
+
+
+def test_pdf_quote_is_found():
+    text = quotecheck.pdf_text(make_pdf(TENDER))
+    assert quotecheck.compare("intends to procure game development services for the production of digital training",
+                              text)[0] == "match"
+    assert quotecheck.compare("We pay 2 million euros for a racing game port to consoles", text)[0] == "not_found"
+
+
+@pytest.mark.parametrize("data,reason", [
+    (make_pdf([]), "no readable text"),                       # e.g. a scanned image
+    (b"%PDF-1.4\nthis is not really a pdf", "could not be read"),
+])
+def test_unreadable_pdfs_cannot_be_checked(data, reason):
+    with pytest.raises(quotecheck.CannotCheck, match=reason):
+        quotecheck.pdf_text(data)
+
+
+def test_password_protected_pdf():
+    from pypdf import PdfReader, PdfWriter
+    import io
+    w = PdfWriter()
+    w.append(PdfReader(io.BytesIO(make_pdf(TENDER))))
+    w.encrypt("secret")
+    buf = io.BytesIO()
+    w.write(buf)
+    with pytest.raises(quotecheck.CannotCheck, match="password"):
+        quotecheck.pdf_text(buf.getvalue())
+
+
+def test_fetch_detects_pdf_by_content_type(monkeypatch):
+    """Full fetch path against a local server (the public-address guard is bypassed for this test only)."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    body = make_pdf(TENDER)
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(quotecheck, "safe_url", lambda u: u)
+    try:
+        text = quotecheck.fetch_text(f"http://127.0.0.1:{srv.server_port}/notice?id=1")  # no .pdf in the URL
+    finally:
+        srv.shutdown()
+    assert "digital training modules" in text

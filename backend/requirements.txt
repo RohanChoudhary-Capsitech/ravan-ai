@@ -1,5 +1,6 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 pydantic>=2.8
+pypdf>=5,<7          # PDF text for the quote checker (BSD-3, pure Python)
 pytest>=8
 httpx>=0.27

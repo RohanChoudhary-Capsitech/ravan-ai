@@ -10,7 +10,8 @@ Checked 2026-12-02 via the GitHub API (licence, language, last push) plus a code
 | [eracle/OpenOutFind](https://github.com/eracle/OpenOutFind) | Apache-2.0 | Ideas: a structured CLI contract for an external agent, and the agent qualifying candidates against a schema | No | The idea was small enough to reimplement (`ravan.report.v1` + Pydantic). We do not inherit its central contacts store. |
 
 ## Third-party packages actually used
-- Backend: FastAPI (MIT), Uvicorn (BSD-3), Pydantic (MIT), pytest (MIT), httpx (BSD-3, tests only).
+- Backend: FastAPI (MIT), Uvicorn (BSD-3), Pydantic (MIT), pypdf (BSD-3, PDF text for the quote checker; pure Python, no dependencies), pytest (MIT), httpx (BSD-3, tests only).
+- Frontend tests: @playwright/test (Apache-2.0), driving the installed Microsoft Edge.
 - Frontend: React (MIT), Vite (MIT), Tailwind CSS (MIT), lucide-react (ISC), TypeScript (Apache-2.0), oxlint (MIT, scaffold default).
 
 No AGPL or GPL code is included.
