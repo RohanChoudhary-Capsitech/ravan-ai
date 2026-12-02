@@ -4,6 +4,7 @@ import { api, type Campaign } from '../lib/api'
 import { PRESETS, SEARCH_KIND } from '../lib/terms'
 import { Button, ErrorNote, ago, useFetch } from '../components/ui'
 import { SearchCard, useSearches } from '../components/search'
+import { CampaignPanel } from '../components/campaign'
 import { PageHeader } from '../App'
 
 type Engine = 'client_hunter' | 'lead_generator' | 'opportunity_radar'
@@ -36,6 +37,7 @@ export default function FindClients({ engine: initial }: { engine?: string }) {
   return <div className="mx-auto max-w-6xl pb-10">
     <PageHeader title="Find Clients" subtitle="Pick what you want to find, choose a topic, and press Start. Your AI research team does the searching; you only review the results." />
     <div className="flex flex-col gap-6 px-8">
+      <CampaignPanel collection="Mobile Gaming Clients" />
       <section aria-label="What do you want to find?">
         <h2 className="mb-2 text-[13px] font-semibold text-muted">1. What do you want to find?</h2>
         <div role="radiogroup" className="grid gap-3 md:grid-cols-3">
@@ -76,10 +78,10 @@ export default function FindClients({ engine: initial }: { engine?: string }) {
         <div className="mt-2"><ErrorNote error={err} /></div>
       </section>
 
-      {!!saved.data?.length && <section aria-label="Repeating searches" className="flex flex-col gap-2">
+      {!!saved.data?.some(c => !c.collection) && <section aria-label="Repeating searches" className="flex flex-col gap-2">
         <h2 className="text-[13px] font-semibold text-muted">Repeating searches</h2>
         <ErrorNote error={saved.error} />
-        {saved.data.map(c => <SavedRow key={c.id} c={c} onChange={() => { saved.reload(); searches.reload() }} />)}
+        {saved.data.filter(c => !c.collection).map(c => <SavedRow key={c.id} c={c} onChange={() => { saved.reload(); searches.reload() }} />)}
         <p className="text-[11px] text-muted">Repeating searches run while RAVAN is open. If RAVAN was closed when one was due, it runs once, about a minute after you open RAVAN again.</p>
       </section>}
 

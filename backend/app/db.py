@@ -174,6 +174,13 @@ MIGRATIONS = [  # additive only; existing rows are kept
     ("leads", "follow_up_on", "TEXT"),
     ("leads", "outreach_draft", "TEXT"),
     ("tasks", "campaign_id", "INTEGER"),
+    ("tasks", "playbook", "TEXT"),       # prompts/playbooks/<name>.md appended to the prompt
+    ("campaigns", "playbook", "TEXT"),
+    ("campaigns", "collection", "TEXT"),  # groups saved searches, e.g. "Mobile Gaming Clients"
+    ("leads", "platform", "TEXT"),       # android | ios | both | other | unknown
+    ("leads", "genre", "TEXT"),
+    ("leads", "engine", "TEXT"),
+    ("leads", "project_size", "TEXT"),   # small | medium | large | unknown
     ("leads", "second_check", "TEXT"),  # confirmed | disputed | inconclusive (verify.py)
     ("leads", "second_check_detail", "TEXT"),
     ("leads", "second_check_by", "TEXT"),

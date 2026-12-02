@@ -174,6 +174,14 @@ def draft(con, lead: dict) -> str:
     else:
         opener = f"I've been following {lead['company'] or 'your company'}'s work and think {offer.lower()} could support it."
         ask = "Would you be open to a short conversation?"
+    # game facts from the source, never guessed: "...a Unity puzzle game for Android and iOS."
+    plat = {"android": "Android", "ios": "iOS", "both": "Android and iOS"}.get(lead.get("platform") or "")
+    game = " ".join(x for x in (lead.get("engine"), lead.get("genre")) if x)
+    if game or plat:
+        known = [t.lower() for t in p.technologies]
+        uses = (f" We already build with {lead['engine']}." if lead.get("engine") and lead["engine"].lower() in known
+                else "")
+        opener += f" It sounds like a {game + ' ' if game else ''}game{' for ' + plat if plat else ''}.{uses}"
     return (f"{greet}\n\n{opener}\n\nI'm {who}. We work on {offer} using {tech}. A relevant example: {portfolio}.\n\n"
             f"{ask}\n\nBest regards,\n{who}")
 

@@ -23,6 +23,15 @@ export function FoundBy({ agents }: { agents: string[] }) {
   </span>
 }
 
+const PLATFORM: Record<string, string> = { android: 'Android', ios: 'iOS', both: 'Android + iOS', other: 'Not mobile' }
+const SIZE: Record<string, string> = { small: 'Small project (one developer)', medium: 'Medium project (small team)', large: 'Large project (agency-sized)' }
+/** Platform, genre, engine and size exactly as the source stated them; nothing shown when unknown. */
+export function GameFacts({ l }: { l: Lead }) {
+  const facts = [l.platform && PLATFORM[l.platform], l.genre, l.engine, l.project_size && SIZE[l.project_size]].filter(Boolean) as string[]
+  if (!facts.length) return null
+  return <div className="flex flex-wrap gap-1">{facts.map(f => <span key={f} className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-accent">{f}</span>)}</div>
+}
+
 export function Tip({ text }: { text: string }) {
   return <span title={text} aria-label={text} className="inline-flex cursor-help text-muted"><Info size={13} /></span>
 }
@@ -34,6 +43,7 @@ export function ClientCard({ l, onOpen }: { l: Lead; onOpen: () => void }) {
         <div className="flex flex-wrap items-center gap-2"><PriorityDot p={l.priority} /><Badge tone="accent">{TYPE[l.opportunity_type]?.short}</Badge><FoundBy agents={l.agents} /></div>
         <h3 className="mt-2 text-[15px] leading-snug font-semibold">{clientName(l)}</h3>
         <p className="mt-0.5 line-clamp-2 text-[13px] text-text/90">{l.title}</p>
+        <div className="mt-1.5"><GameFacts l={l} /></div>
         {l.second_check === 'disputed' && <p className="mt-1.5 text-[12px] font-medium text-bad" title={l.second_check_detail ?? ''}>⚠ {SECOND.disputed.label} — read why first</p>}
         {l.second_check === 'confirmed' && <p className="mt-1.5 text-[12px] font-medium text-ok" title={l.second_check_detail ?? ''}>✓ {SECOND.confirmed.label} ({AGENT_SHORT[l.second_check_by ?? ''] ?? l.second_check_by})</p>}
         {l.quote_checks?.includes('not_found') && <p className="mt-1.5 text-[12px] font-medium text-bad" title={QUOTE.not_found.help}>⚠ {QUOTE.not_found.label} — check the source first</p>}
@@ -138,6 +148,7 @@ Its quotes, notes, sales progress and history move here, missing details are fil
         <div className="flex flex-col gap-6 px-6 py-5 text-[13px]">
           <Section title="What they need">
             <p className="font-medium">{l.title}</p>
+            <div className="mt-1.5"><GameFacts l={l} /></div>
             {l.description && <p className="mt-1 whitespace-pre-wrap text-text/85">{l.description}</p>}
             <dl className="mt-3 grid grid-cols-[130px_1fr] gap-x-3 gap-y-1.5">
               <dt className="text-muted">Budget</dt><dd>{l.budget_text ? `${l.budget_text}${budgetNoCurrency(l.budget_text) ? ' (currency not stated)' : ''}` : 'Not stated by the client'}</dd>

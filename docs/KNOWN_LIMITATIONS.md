@@ -28,3 +28,4 @@
 - LinkedIn, Discord and X are manual or public-search only, by policy.
 
 - Repeating searches run only while RAVAN is open. A search that came due while it was closed runs once, about a minute after RAVAN starts. Each run uses the agents' subscription quota like a manual search.
+- The quote checker does not use a system or corporate proxy (for the address check to hold). On a network that only allows web access through a proxy, quotes show "could not check"; the AI researchers are not affected.

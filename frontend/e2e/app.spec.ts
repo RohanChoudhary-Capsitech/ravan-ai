@@ -114,3 +114,24 @@ test('every business page loads without errors', async ({ page }) => {
     await expect(page.getByRole('main')).not.toBeEmpty()
   }
 })
+
+test('Mobile Gaming Clients campaign: one-click search, results by type, filters, report', async ({ page }) => {
+  await page.goto('/#/find')
+  const panel = page.getByRole('region', { name: 'Mobile Gaming Clients' })
+  for (const name of ['Find Mobile Game Clients Now', 'Find Mobile Game Studios', 'Find Publishing Partnerships',
+    'Find Mobile Game Porting Projects', 'Find Future Mobile Gaming Opportunities'])
+    await expect(panel.getByRole('button', { name: `Run ${name}` })).toBeVisible()
+  await panel.getByRole('button', { name: 'Run Find Mobile Game Clients Now' }).click()
+  await expect(panel.getByText('Last run')).toBeVisible({ timeout: 30_000 })  // finished (fixture agent)
+  await expect(page.getByRole('region', { name: 'Repeating searches' })).not.toContainText('Find Mobile Game')
+  await panel.getByRole('link', { name: 'Current requirements' }).click()
+  await expect(page.getByRole('button', { name: /From Mobile Gaming Clients/ })).toBeVisible()
+  await expect(page.locator('article')).toContainText('TEST FIXTURE - not real')
+  await page.getByText('More filters').click()
+  await page.getByLabel('Platform').selectOption('ios')
+  await expect(page.getByText('Nothing matches these filters')).toBeVisible()  // the fixture lead states no platform
+  const report = await page.request.get('/api/campaigns/report.md?collection=Mobile%20Gaming%20Clients')
+  expect(await report.text()).toContain('## Source coverage')
+  await page.goto('/#/dashboard')
+  await expect(page.getByRole('region', { name: 'Mobile Gaming Clients' })).toBeVisible()
+})

@@ -136,9 +136,12 @@ def ingest_report(con, report: ResearchReport, task_id: str | None, provider: st
             flags = list(dict.fromkeys(existing["red_flags"] + a["red_flags"]))
             con.execute("UPDATE leads SET agents=?, red_flags=?, updated_at=?, "
                         "publication_date=COALESCE(publication_date, ?), deadline=COALESCE(deadline, ?), "
-                        "budget_text=COALESCE(budget_text, ?) WHERE id=?",
+                        "budget_text=COALESCE(budget_text, ?), genre=COALESCE(genre, ?), engine=COALESCE(engine, ?), "
+                        "platform=CASE WHEN COALESCE(platform,'unknown')='unknown' THEN ? ELSE platform END, "
+                        "project_size=CASE WHEN COALESCE(project_size,'unknown')='unknown' THEN ? ELSE project_size END "
+                        "WHERE id=?",
                         (json.dumps(agents), json.dumps(flags), ts, o.publication_date, o.deadline,
-                         o.budget_text, lead_id))
+                         o.budget_text, o.genre, o.engine, o.platform, o.project_size, lead_id))
             stats["updated"] += 1
             db.audit(con, "lead", lead_id, "seen_again", {"task_id": task_id, "provider": provider})
         else:
@@ -147,15 +150,17 @@ def ingest_report(con, report: ResearchReport, task_id: str | None, provider: st
                 service, description, budget_text, source_platform, source_url, publication_date, deadline,
                 buying_intent, personal_fit, agency_fit, fulfillment, verification_status, opportunity_state,
                 qualification_reason, signal_explanation, alternative_explanations, contact_channels, red_flags,
-                missing_info, next_action, score, score_breakdown, first_task_id, agents, is_mock, created_at, updated_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                missing_info, next_action, score, score_breakdown, first_task_id, agents, is_mock, created_at, updated_at,
+                platform, genre, engine, project_size)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (key, o.opportunity_type, o.title, o.company, o.buyer, o.industry, o.country, o.website,
                  o.service, o.description, o.budget_text, o.source_platform, o.source_url, o.publication_date,
                  o.deadline, o.buying_intent, o.personal_fit, o.agency_fit, a["fulfillment"],
                  a["verification_status"], a["opportunity_state"], o.fit_reason, o.signal_explanation,
                  o.alternative_explanations, json.dumps(o.contact_channels), json.dumps(a["red_flags"]),
                  json.dumps(o.missing_information), o.recommended_next_action, a["score"],
-                 json.dumps(a["score_breakdown"]), task_id, json.dumps([provider]), int(is_mock), ts, ts))
+                 json.dumps(a["score_breakdown"]), task_id, json.dumps([provider]), int(is_mock), ts, ts,
+                 o.platform, o.genre, o.engine, o.project_size))
             lead_id = cur.lastrowid
             stats["inserted"] += 1
             db.audit(con, "lead", lead_id, "created", {"task_id": task_id, "provider": provider})

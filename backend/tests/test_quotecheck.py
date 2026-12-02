@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 
 from app import quotecheck
@@ -38,7 +40,15 @@ def test_private_and_non_web_addresses_refused(url):
 
 def test_non_ascii_url_is_encoded(monkeypatch):
     monkeypatch.setattr(quotecheck.socket, "getaddrinfo", lambda *a: [(0, 0, 0, "", ("93.184.216.34", 80))])
-    assert quotecheck.safe_url("https://example.com/₹5000-job") == "https://example.com/%E2%82%B95000-job"
+    assert quotecheck.safe_url("https://example.com/₹5000-job") == ("https://example.com/%E2%82%B95000-job", "93.184.216.34")
+
+
+def test_any_private_answer_refuses_the_host(monkeypatch):
+    # a host that returns one public and one private address is refused outright
+    monkeypatch.setattr(quotecheck.socket, "getaddrinfo",
+                        lambda *a: [(0, 0, 0, "", ("93.184.216.34", 80)), (0, 0, 0, "", ("10.0.0.5", 80))])
+    with pytest.raises(quotecheck.CannotCheck, match="private"):
+        quotecheck.safe_url("http://mixed.example/")
 
 
 def test_search_checks_quotes_and_api_reports_them(client, monkeypatch):
@@ -143,9 +153,72 @@ def test_fetch_detects_pdf_by_content_type(monkeypatch):
             pass
     srv = HTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    monkeypatch.setattr(quotecheck, "safe_url", lambda u: u)
+    monkeypatch.setattr(quotecheck, "safe_url", lambda u: (u, "127.0.0.1"))
     try:
         text = quotecheck.fetch_text(f"http://127.0.0.1:{srv.server_port}/notice?id=1")  # no .pdf in the URL
     finally:
         srv.shutdown()
     assert "digital training modules" in text
+
+
+def test_download_connects_to_the_checked_ip_not_a_second_dns_answer(monkeypatch):
+    """DNS-rebinding guard. 'rebind.invalid' never resolves, so the page can only load if the socket goes to the
+    IP that safe_url approved (here a local test server); the Host header must still name the site."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    seen = {}
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen["host"] = self.headers["Host"]
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(PAGE.encode())
+
+        def log_message(self, *a):
+            pass
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://rebind.invalid:{srv.server_port}/post"
+    monkeypatch.setattr(quotecheck, "safe_url", lambda u: (u, "127.0.0.1"))
+    try:
+        text = quotecheck.fetch_text(url)
+    finally:
+        srv.shutdown()
+    assert "Unity developer" in text
+    assert seen["host"] == f"rebind.invalid:{srv.server_port}"
+
+
+def test_slow_pages_never_block_other_searches_from_saving(client, monkeypatch):
+    """Regression: the checker used to hold the database write lock while downloading the next page, so a search
+    finishing at the same time failed with 'database is locked'."""
+    import sqlite3
+    import threading
+    import time
+    from app import db
+    from tests.test_merge import opp, report
+    tag = uuid.uuid4().hex[:6]
+    r = client.post("/api/import", json=report(opp(f"https://slow.example/{tag}/1", f"Slow A {tag}"),
+                                               opp(f"https://slow.example/{tag}/2", f"Slow B {tag}"))).json()
+    ids = [x[0] for x in db.connect().execute("SELECT id FROM evidence WHERE task_id=?", (r["task_id"],))]
+    assert len(ids) == 2
+
+    def slow_fetch(url):
+        time.sleep(1.5)  # a slow website
+        return "ignored"
+    monkeypatch.setattr(quotecheck, "fetch_text", slow_fetch)
+    monkeypatch.setattr(quotecheck, "compare", lambda q, t: ("match", "found"))
+    checker = threading.Thread(target=lambda: quotecheck.check_evidence(db.connect(), ev_ids=ids))
+    checker.start()
+    time.sleep(2.0)  # the checker is now downloading the second page
+    other = sqlite3.connect(db.DB_PATH, timeout=0.5)  # another search saving its results
+    try:
+        other.execute("INSERT INTO settings(key, value) VALUES ('lock-probe', '1') "
+                      "ON CONFLICT(key) DO UPDATE SET value='1'")
+        other.commit()
+    finally:
+        other.close()
+        checker.join()
+    rows = db.connect().execute(f"SELECT check_status FROM evidence WHERE id IN ({ids[0]},{ids[1]})").fetchall()
+    assert [x[0] for x in rows] == ["match", "match"]

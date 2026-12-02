@@ -10,6 +10,7 @@ export interface Lead {
   red_flags: string[]; missing_info: string[]; next_action: string | null; score: number | null
   score_breakdown: Record<string, unknown>; score_override: number | null; override_reason: string | null
   agents: string[]; quote_checks?: string | null
+  platform: 'android' | 'ios' | 'both' | 'other' | 'unknown' | null; genre: string | null; engine: string | null; project_size: 'small' | 'medium' | 'large' | 'unknown' | null
   second_check: 'confirmed' | 'disputed' | 'inconclusive' | null; second_check_detail: string | null; second_check_by: string | null; second_check_at: string | null; second_check_task: string | null
   last_verified: string | null; is_mock: number; created_at: string; updated_at: string
   priority: 'high' | 'medium' | 'low' | 'closed'; follow_up_on: string | null; outreach_draft: string | null
@@ -44,9 +45,10 @@ export interface Search {
 export interface Campaign {
   id: number; name: string; engine: string; objective: string; every_days: number; enabled: boolean
   last_run_at: string | null; next_run_at: string | null; running: boolean; last_search_id: string | null
+  collection: string | null; playbook: string | null
 }
 export interface Action { kind: 'deadline' | 'contact' | 'follow_up' | 'update' | 'research'; lead_id: number; title: string; company: string | null; why: string; priority: string }
-export interface AppSettings { work_mode: 'personal' | 'agency' | 'both'; onboarded: boolean }
+export interface AppSettings { work_mode: 'personal' | 'agency' | 'both'; onboarded: boolean; allow_rev_share?: boolean }
 
 export interface Profile {
   display_name: string; summary: string; services: string[]; skills: string[]; technologies: string[]; portfolio: string[]

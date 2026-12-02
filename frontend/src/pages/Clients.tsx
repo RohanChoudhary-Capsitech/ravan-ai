@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Search, Users, X } from 'lucide-react'
+import { Search, SlidersHorizontal, Users, X } from 'lucide-react'
 import type { Lead } from '../lib/api'
 import { AGENT_SHORT, FIT, PRIORITY, STAGE, TYPE } from '../lib/terms'
 import { Empty, ErrorNote, useFetch } from '../components/ui'
@@ -7,16 +7,23 @@ import { ClientCard, ClientDrawer } from '../components/client'
 import { PageHeader, go } from '../App'
 
 const TABS = [['', 'All'], ['ACTIVE_REQUIREMENT', 'Needs services now'], ['EMERGING_SIGNAL', 'Future opportunities'], ['ICP_PROSPECT', 'Potential customers']] as const
+const FILTERS = ['platform', 'engine', 'genre', 'service', 'country', 'project_size', 'budget', 'campaign'] as const
+const PLATFORM_LABEL: Record<string, string> = { android: 'Android', ios: 'iOS', both: 'Android + iOS', other: 'Not mobile' }
+const SIZE_LABEL: Record<string, string> = { small: 'Small (one developer)', medium: 'Medium (small team)', large: 'Large (agency-sized)' }
+type Facets = { engine: string[]; genre: string[]; country: string[] }
 const GROUP_LABEL: Record<string, string> = { contacted: 'Contacted', interested: 'Interested', open: 'Not contacted yet' }
 
 export default function Clients({ query, leadId }: { query: URLSearchParams; leadId?: number }) {
   const q = Object.fromEntries(query) as Record<string, string>
   const [text, setText] = useState('')
+  const [more, setMore] = useState(() => FILTERS.some(k => k !== 'campaign' && q[k]))  // open if one of them is in use
   const params = new URLSearchParams()
-  for (const k of ['type', 'priority', 'stage', 'stage_group', 'fulfillment', 'agent']) if (q[k]) params.set(k, q[k])
+  for (const k of ['type', 'priority', 'stage', 'stage_group', 'fulfillment', 'agent', ...FILTERS]) if (q[k]) params.set(k, q[k])
   if (q.search) params.set('task', q.search)
   if (text) params.set('q', text)
   const leads = useFetch<Lead[]>(`/api/leads?${params}`)
+  const facets = useFetch<Facets>('/api/leads/facets')
+  const campaigns = useFetch<{ id: number; collection: string | null; name: string }[]>(q.campaign ? '/api/campaigns' : null)
   const openId = leadId ?? (q.open ? Number(q.open) : undefined)
   const set = (k: string, v: string) => {
     const n: Record<string, string> = { ...q, [k]: v }
@@ -34,6 +41,12 @@ export default function Clients({ query, leadId }: { query: URLSearchParams; lea
   if (q.stage_group) chips.push(['stage_group', GROUP_LABEL[q.stage_group] ?? q.stage_group])
   if (q.fulfillment) chips.push(['fulfillment', FIT[q.fulfillment] ?? q.fulfillment])
   if (q.agent) chips.push(['agent', `Found by ${AGENT_SHORT[q.agent] ?? q.agent}`])
+  if (q.platform) chips.push(['platform', `Platform: ${PLATFORM_LABEL[q.platform] ?? q.platform}`])
+  for (const k of ['engine', 'genre', 'country'] as const) if (q[k]) chips.push([k, `${k[0].toUpperCase() + k.slice(1)}: ${q[k]}`])
+  if (q.service) chips.push(['service', `Service: ${q.service}`])
+  if (q.project_size) chips.push(['project_size', `Size: ${SIZE_LABEL[q.project_size] ?? q.project_size}`])
+  if (q.budget) chips.push(['budget', 'Budget stated'])
+  if (q.campaign) { const c = campaigns.data?.find(x => String(x.id) === q.campaign); chips.push(['campaign', `From ${c?.collection ?? c?.name ?? 'a saved search'}`]) }
   if (q.search) chips.push(['search', 'From one search'])
 
   return <div className="mx-auto max-w-7xl pb-10">
@@ -50,11 +63,29 @@ export default function Clients({ query, leadId }: { query: URLSearchParams; lea
           <option value="">Suits anyone</option>{Object.entries(FIT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <select aria-label="Found by" value={q.agent ?? ''} onChange={e => set('agent', e.target.value)}>
           <option value="">Found by any AI</option>{Object.entries(AGENT_SHORT).map(([k, v]) => <option key={k} value={k}>Found by {v}</option>)}</select>
+        <button type="button" aria-expanded={more} aria-controls="more-filters" onClick={() => setMore(m => !m)}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] ${more ? 'border-primary text-accent' : 'border-line bg-surface hover:border-primary'}`}>
+          <SlidersHorizontal size={14} />More filters</button>
         <div className="relative ml-auto">
           <Search size={14} className="absolute top-2.5 left-2.5 text-muted" />
           <input aria-label="Search clients" placeholder="Search by name or need…" className="w-64 pl-8" value={text} onChange={e => setText(e.target.value)} />
         </div>
       </div>
+      {/* in the page flow, not floating: it can't run off-screen or cover the client cards */}
+      {more && <div id="more-filters" className="grid grid-cols-1 gap-2 rounded-xl border border-line bg-surface p-3 text-[13px] sm:grid-cols-2 lg:grid-cols-3">
+            <select aria-label="Platform" value={q.platform ?? ''} onChange={e => set('platform', e.target.value)}>
+              <option value="">Any platform</option><option value="android">Android</option><option value="ios">iOS</option><option value="both">Android + iOS</option></select>
+            <select aria-label="Project size" value={q.project_size ?? ''} onChange={e => set('project_size', e.target.value)}>
+              <option value="">Any project size</option>{Object.entries(SIZE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <select aria-label="Game engine" value={q.engine ?? ''} onChange={e => set('engine', e.target.value)}>
+              <option value="">Any engine</option>{facets.data?.engine.map(v => <option key={v}>{v}</option>)}</select>
+            <select aria-label="Genre" value={q.genre ?? ''} onChange={e => set('genre', e.target.value)}>
+              <option value="">Any genre</option>{facets.data?.genre.map(v => <option key={v}>{v}</option>)}</select>
+            <select aria-label="Country" value={q.country ?? ''} onChange={e => set('country', e.target.value)}>
+              <option value="">Any country</option>{facets.data?.country.map(v => <option key={v}>{v}</option>)}</select>
+            <input aria-label="Service" placeholder="Service, e.g. porting" defaultValue={q.service ?? ''} onKeyDown={e => e.key === 'Enter' && set('service', (e.target as HTMLInputElement).value.trim())} onBlur={e => set('service', e.target.value.trim())} />
+            <label className="flex items-center gap-2"><input type="checkbox" checked={q.budget === 'stated'} onChange={e => set('budget', e.target.checked ? 'stated' : '')} />Only clients who stated a budget</label>
+      </div>}
       {chips.length > 0 && <div className="flex flex-wrap gap-2">{chips.map(([k, label]) =>
         <button key={k} onClick={() => set(k, '')} className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-3 py-1 text-[12px] text-accent hover:bg-primary/25">{label}<X size={12} /></button>)}</div>}
       <ErrorNote error={leads.error} />

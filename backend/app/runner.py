@@ -57,11 +57,22 @@ def build_prompt(con, t: dict) -> str:
         vals["lead"] = verify.lead_brief(con, t["target_lead_id"])
     common = (PROMPTS / "_common.md").read_text(encoding="utf-8")
     engine = (PROMPTS / f"{t['engine']}.md").read_text(encoding="utf-8")
+    if t.get("playbook"):
+        engine += "\n\n" + (PROMPTS / "playbooks" / f"{t['playbook']}.md").read_text(encoding="utf-8")
+        vals["rev_share_rule"] = (
+            "Revenue-share-only projects: the owner accepts them. Include them, but add the red flag "
+            "'revenue share only, no guaranteed payment'." if _setting(con, "allow_rev_share", False) else
+            "Unpaid and revenue-share-only projects (the owner has not enabled them).")
     # str.replace, not str.format: objectives may legitimately contain braces
     text = engine + "\n\n" + common
     for k, v in vals.items():
         text = text.replace("{" + k + "}", str(v))
     return text
+
+
+def _setting(con, key, default):
+    r = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return json.loads(r[0]) if r else default
 
 
 def set_stage(con, tid, stage, message):
@@ -74,14 +85,16 @@ def set_stage(con, tid, stage, message):
 def create(con, req: TaskCreate, batch_id: str | None = None, campaign_id: int | None = None) -> dict:
     if req.provider not in PROVIDERS:
         raise ValueError(f"unknown provider '{req.provider}'")
+    if req.playbook and not (PROMPTS / "playbooks" / f"{req.playbook}.md").is_file():
+        raise ValueError(f"unknown playbook '{req.playbook}'")
     if not PROVIDERS[req.provider].executable():
         raise ValueError(f"provider '{req.provider}' is not installed")
     tid = time.strftime("T%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
     con.execute("""INSERT INTO tasks(id, objective, engine, provider, profile_scope, allowed_sources, freshness_days,
-                   timeout_s, status, created_at, batch_id, stage, campaign_id, target_lead_id)
-                   VALUES (?,?,?,?,?,?,?,?, 'queued', ?, ?, 'queued', ?, ?)""",
+                   timeout_s, status, created_at, batch_id, stage, campaign_id, target_lead_id, playbook)
+                   VALUES (?,?,?,?,?,?,?,?, 'queued', ?, ?, 'queued', ?, ?, ?)""",
                 (tid, req.objective, req.engine, req.provider, req.profile_scope, json.dumps(req.allowed_sources),
-                 req.freshness_days, req.timeout_s, db.now(), batch_id, campaign_id, req.target_lead_id))
+                 req.freshness_days, req.timeout_s, db.now(), batch_id, campaign_id, req.target_lead_id, req.playbook))
     db.audit(con, "task", tid, "created", req.model_dump())
     con.commit()
     _cancel[tid] = threading.Event()

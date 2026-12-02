@@ -2,6 +2,18 @@
 
 ## Unreleased
 ### Added
+- Mobile Gaming Clients campaign (docs/CAMPAIGNS.md): five one-click searches on Find Clients and the Dashboard (clients now, studios, publishing partnerships, porting projects, future opportunities), driven by a mobile-gaming playbook with the target services and customers, query library, sources, qualification rules and exclusions. Results open by type; "Download report" gives the standard research report (coverage, rejected candidates, duplicates, limitations, recommended actions).
+- Game facts on every result: platform (Android / iOS / both), genre, engine and project size, as stated by the source; shown on cards, used in outreach drafts, and filterable under Clients > More filters, together with country, service and "budget stated".
+- Setting "Also show revenue-share projects" (off by default).
+### Changed
+- Saving settings only changes the settings that were sent.
+### Fixed
+- Mobile Gaming Clients searches excluded Upwork because the general "Find Clients Now" instructions do; the campaign now allows Upwork explicitly (never as the only source), as the brief asked.
+- A search could fail with "database is locked" when another search finished at the same time: the quote checker held the database open while downloading slow source pages. It now downloads first and saves all results in one quick write (regression test added).
+- Clients > More filters opened as a floating panel that ran off the screen and covered the search box and client cards; it now opens below the filter row.
+### Security
+- Quote checker: closed the DNS-rebinding gap. Downloads now connect to exactly the IP address that passed the public-address check, a host that resolves to any private address is refused, and system proxies are not used by the checker. HTTPS certificate checking is unchanged. All 25 real quotes re-checked with identical results. 2 new tests (78 total); the pinning test fails against the old code.
+### Added
 - The quote checker now reads PDFs (tenders, company filings) with pypdf (free, BSD-3): up to 15 MB and 80 pages. Scanned-image, password-protected and broken PDFs are reported as "could not check". Detected by content type or the `%PDF-` header, so PDFs without `.pdf` in the URL work too. The real NSE India filing that could not be checked before now shows "Quote found on the page". 5 new tests (76 total).
 ### Added
 - UI tests (B-11): 12 Playwright tests (`npm run test:ui`) covering the main Business View flows against a throwaway database and a test-only fixture agent (`RAVAN_FIXTURE_AGENT=1`), using the installed Edge. Any JavaScript error fails a test.

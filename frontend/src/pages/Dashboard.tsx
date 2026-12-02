@@ -3,6 +3,7 @@ import type { Action } from '../lib/api'
 import { SEARCH_KIND, money, plainProblem } from '../lib/terms'
 import { ErrorNote, ago, useFetch } from '../components/ui'
 import { SearchCard, useSearches } from '../components/search'
+import { CampaignPanel } from '../components/campaign'
 import { href } from '../App'
 
 interface Ov {
@@ -90,6 +91,8 @@ export default function Dashboard() {
         })}
       </section>
     </div>
+
+    <CampaignPanel collection="Mobile Gaming Clients" />
 
     {o && <section className="rounded-2xl border border-line bg-surface p-5">
       <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Sales progress</h2><a href={href('sales')} className="text-[12px] text-accent">Open board</a></div>

@@ -6,10 +6,12 @@ additionalProperties false, nullable via type unions.
 """
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 OppType = Literal["ACTIVE_REQUIREMENT", "EMERGING_SIGNAL", "ICP_PROSPECT"]
 Level = Literal["high", "medium", "low", "none", "unknown"]
+Platform = Literal["android", "ios", "both", "other", "unknown"]
+Size = Literal["small", "medium", "large", "unknown"]
 
 REPORT_VERSION = "ravan.report.v1"
 
@@ -54,6 +56,15 @@ OPPORTUNITY_PROPS = {
     "red_flags": _STRS,
     "missing_information": _STRS,
     "recommended_next_action": _s(),
+    # product facts; "unknown"/null when the source does not say (never guessed)
+    "platform": {"type": "string", "enum": ["android", "ios", "both", "other", "unknown"],
+                 "description": "Target platform as stated: android, ios, both (Android and iOS), other (PC, web, "
+                                "console only), unknown"},
+    "genre": _s(True, "Game genre as stated (e.g. puzzle, hypercasual, multiplayer), null if not stated"),
+    "engine": _s(True, "Game engine as stated (Unity, Godot, Unreal...), null if not stated"),
+    "project_size": {"type": "string", "enum": ["small", "medium", "large", "unknown"],
+                     "description": "small = one developer for weeks; medium = a small team or a few months; "
+                                    "large = agency-sized or long-term; unknown if the source gives no basis"},
 }
 
 REPORT_JSON_SCHEMA = {
@@ -102,6 +113,15 @@ class Opportunity(BaseModel):
     red_flags: list[str] = []
     missing_information: list[str] = []
     recommended_next_action: str = ""
+    platform: Platform = "unknown"
+    genre: str | None = None
+    engine: str | None = None
+    project_size: Size = "unknown"
+
+    @field_validator("platform", "project_size", mode="before")
+    @classmethod
+    def _lower(cls, v):
+        return v.lower().strip() if isinstance(v, str) else ("unknown" if v is None else v)
 
 
 class Rejected(BaseModel):
@@ -146,6 +166,7 @@ class TaskCreate(BaseModel):
     freshness_days: int = Field(60, ge=1, le=730)
     timeout_s: int = Field(900, ge=60, le=3600)
     target_lead_id: int | None = None  # required for engine 'verification'
+    playbook: str | None = Field(None, pattern=r"^[a-z_]{1,40}$")  # prompts/playbooks/<name>.md
 
     @model_validator(mode="after")
     def _verification_needs_lead(self):
@@ -194,6 +215,7 @@ class CampaignPatch(BaseModel):
 
 class Settings(BaseModel):
     work_mode: Literal["personal", "agency", "both"] = "both"
+    allow_rev_share: bool = False  # include revenue-share-only projects (flagged) instead of excluding them
     onboarded: bool = False
 
 

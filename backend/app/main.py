@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from . import backup, business, campaigns, db, merge, quotecheck, runner, verify
+from . import backup, business, campaign_report, campaigns, db, merge, quotecheck, runner, verify
 from .providers import PROVIDERS
 import csv
 import io
@@ -28,6 +28,7 @@ con = db.PerThread()
 async def lifespan(app):
     db.init(con)
     runner.recover_interrupted(con)
+    campaigns.seed(con)
     try:
         backup.auto_daily()
     except Exception as e:  # a failed backup must never stop the app from starting
@@ -186,8 +187,30 @@ STAGE_GROUPS = {"contacted": business.IN_PROGRESS + ("WON", "LOST"), "interested
 def list_leads(type: str | None = None, fulfillment: str | None = None, verification: str | None = None,
                stage: str | None = None, state: str | None = None, agent: str | None = None, q: str | None = None,
                priority: str | None = None, stage_group: str | None = None, task: str | None = None,
+               platform: str | None = None, engine: str | None = None, genre: str | None = None,
+               service: str | None = None, country: str | None = None, project_size: str | None = None,
+               budget: str | None = None, campaign: int | None = None,
                include_mock: bool = False, sort: str = "score", limit: int = Query(500, le=2000)):
     where, args = [], []
+    if platform in ("android", "ios"):  # a game for "both" is also an Android (and an iOS) game
+        where.append("platform IN (?, 'both')")
+        args.append(platform)
+    elif platform:
+        where.append("platform=?")
+        args.append(platform)
+    for col, val in (("engine", engine), ("genre", genre), ("service", service), ("country", country)):
+        if val:  # free text from a dropdown of stored values or typed: case-insensitive contains
+            where.append(f"{col} LIKE ?")
+            args.append(f"%{val}%")
+    if project_size:
+        where.append("project_size=?")
+        args.append(project_size)
+    if budget == "stated":
+        where.append("budget_text IS NOT NULL AND budget_text != ''")
+    if campaign is not None:
+        where.append("id IN (SELECT lead_id FROM lead_tasks WHERE task_id IN (SELECT id FROM tasks WHERE campaign_id IN "
+                     "(SELECT id FROM campaigns WHERE id=? OR collection=(SELECT collection FROM campaigns WHERE id=?))))")
+        args += [campaign, campaign]
     if stage_group in STAGE_GROUPS:
         where.append(f"sales_stage IN ({','.join('?' * len(STAGE_GROUPS[stage_group]))})")
         args += STAGE_GROUPS[stage_group]
@@ -215,6 +238,15 @@ def list_leads(type: str | None = None, fulfillment: str | None = None, verifica
     if priority:  # computed in Python because hard gates live in score_breakdown JSON
         leads = [l for l in leads if l["priority"] in priority.split(",")]
     return leads
+
+
+@app.get("/api/leads/facets")
+def lead_facets():
+    """Values that exist in the data, for filter dropdowns (no fixed lists to go stale)."""
+    def distinct(col):
+        return [r[0] for r in con.execute(f"SELECT DISTINCT {col} FROM leads WHERE is_mock=0 AND {col} IS NOT NULL "
+                                          f"AND {col} NOT IN ('', 'unknown') ORDER BY 1 COLLATE NOCASE")]
+    return {c: distinct(c) for c in ("platform", "engine", "genre", "country", "project_size")}
 
 
 @app.get("/api/leads/{lid}")
@@ -355,7 +387,7 @@ def get_settings():
 
 @app.put("/api/settings")
 def put_settings(st: Settings):
-    for k, v in st.model_dump().items():
+    for k, v in st.model_dump(exclude_unset=True).items():  # only what was sent; other settings are kept
         con.execute("INSERT INTO settings(key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                     (k, json.dumps(v)))
     con.commit()
@@ -368,7 +400,8 @@ def _research_team(requested: list[str] | None) -> list[str]:
     return [i for i in ids if i in requested] if requested else ids
 
 
-def _team_search(c, objective, engine, allowed_sources, freshness_days, campaign_id=None, providers=None):
+def _team_search(c, objective, engine, allowed_sources, freshness_days, campaign_id=None, providers=None,
+                 playbook=None):
     team = _research_team(providers)
     if not team:
         raise HTTPException(503, "Research is temporarily unavailable: no research agent is installed and ready.")
@@ -376,7 +409,8 @@ def _team_search(c, objective, engine, allowed_sources, freshness_days, campaign
     scope = {"personal": "personal", "agency": "agency"}.get(mode, "combined")
     batch = "S" + time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
     tasks = [runner.create(c, TaskCreate(objective=objective, engine=engine, provider=p, profile_scope=scope,
-                                         allowed_sources=allowed_sources, freshness_days=freshness_days),
+                                         allowed_sources=allowed_sources, freshness_days=freshness_days,
+                                         playbook=playbook),
                            batch_id=batch, campaign_id=campaign_id) for p in team]
     return {"batch_id": batch, "tasks": tasks}
 
@@ -394,6 +428,17 @@ def _campaign(cid: int) -> dict:
 @app.get("/api/campaigns")
 def list_campaigns():
     return campaigns.list_all(con)
+
+
+@app.get("/api/campaigns/report.md")
+def campaign_report_md(collection: str):
+    try:
+        text = campaign_report.build(con, collection)
+    except KeyError:
+        raise HTTPException(404, "no campaign with this name")
+    fname = "ravan-report-" + "".join(ch if ch.isalnum() else "-" for ch in collection.lower()) + ".md"
+    return PlainTextResponse(text, media_type="text/markdown; charset=utf-8",
+                             headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
 
 @app.post("/api/campaigns", status_code=201)

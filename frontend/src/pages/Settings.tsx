@@ -48,6 +48,10 @@ function WorkMode({ settings, onSettings }: { settings: AppSettings; onSettings:
         <button key={v} role="radio" aria-checked={settings.work_mode === v} onClick={() => save({ ...settings, work_mode: v })}
           className={`rounded-full border px-4 py-1.5 text-[13px] ${settings.work_mode === v ? 'border-primary bg-primary text-white' : 'border-line hover:border-primary/60'}`}>{l}</button>)}
     </div>
+    <label className="mt-4 flex items-start gap-2 text-[13px]">
+      <input type="checkbox" className="mt-0.5" checked={!!settings.allow_rev_share} onChange={e => save({ ...settings, allow_rev_share: e.target.checked })} />
+      <span>Also show revenue-share projects<span className="block text-[12px] text-muted">Off: projects that only pay a share of future revenue are excluded. On: they are shown with a warning that payment is not guaranteed. Applies to campaign searches such as Mobile Gaming Clients.</span></span>
+    </label>
   </Card>
 }
 

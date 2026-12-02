@@ -7,7 +7,9 @@ No AI involved. Results per evidence row:
   cannot_check - blocked (403/401/429), scanned or locked PDF, login/JS-only page, timeout, private address, too large
 PDFs (tenders, filings) are read with pypdf.
 """
+import functools
 import html
+import http.client
 import io
 import ipaddress
 import re
@@ -32,8 +34,9 @@ class CannotCheck(Exception):
     pass
 
 
-def safe_url(url: str) -> str:
-    """Percent-encode non-ASCII (₹, accented paths) and refuse anything that is not a public http(s) host."""
+def safe_url(url: str) -> tuple[str, str]:
+    """Percent-encode non-ASCII (₹, accented paths) and refuse anything that is not a public http(s) host.
+    Returns the URL and the checked IP address; the download connects to exactly that IP (see _Pinned*)."""
     url = urllib.parse.quote(url.strip(), safe=":/?#[]@!$&'()*+,;=%~")
     p = urllib.parse.urlsplit(url)
     if p.scheme not in ("http", "https") or not p.hostname:
@@ -42,13 +45,33 @@ def safe_url(url: str) -> str:
         infos = socket.getaddrinfo(p.hostname, p.port or (443 if p.scheme == "https" else 80))
     except socket.gaierror:
         raise CannotCheck("site address does not resolve")
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0].split("%")[0])
-        if not ip.is_global:
-            raise CannotCheck("private or local address refused")
-    # shortcut: DNS is resolved again by urllib (rebinding window); acceptable for a loopback-only
-    # single-user tool fetching public pages. Pin the IP if this ever runs as a shared service.
-    return url
+    ips = [info[4][0].split("%")[0] for info in infos]
+    if not ips or not all(ipaddress.ip_address(ip).is_global for ip in ips):
+        raise CannotCheck("private or local address refused")
+    return url, ips[0]
+
+
+# DNS-rebinding guard: the socket goes to the IP that safe_url checked, never to a second DNS answer.
+# The hostname is still used for the Host header, TLS SNI and certificate checking.
+def _pinned(base):
+    class Pinned(base):
+        def __init__(self, *a, pinned_ip: str, **k):
+            super().__init__(*a, **k)
+            self._create_connection = lambda addr, *ca, **ck: socket.create_connection((pinned_ip, addr[1]), *ca, **ck)
+    return Pinned
+
+
+_PinnedHTTP, _PinnedHTTPS = _pinned(http.client.HTTPConnection), _pinned(http.client.HTTPSConnection)
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(functools.partial(_PinnedHTTP, pinned_ip=req.pinned_ip), req)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(functools.partial(_PinnedHTTPS, pinned_ip=req.pinned_ip), req, context=self._context)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -56,13 +79,16 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # every hop is re-validated by fetch_text
 
 
-_opener = urllib.request.build_opener(_NoRedirect)
+# No proxy: a proxy would resolve the hostname itself and bypass the address check.
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _PinnedHTTPHandler(), _PinnedHTTPSHandler(),
+                                      _NoRedirect)
 
 
 def fetch_text(url: str) -> str:
     for _ in range(MAX_REDIRECTS + 1):
-        url = safe_url(url)
+        url, ip = safe_url(url)
         req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html,text/plain;q=0.9,*/*;q=0.5"})
+        req.pinned_ip = ip
         try:
             resp = _opener.open(req, timeout=TIMEOUT)
         except urllib.error.HTTPError as e:
@@ -147,25 +173,28 @@ def check_evidence(con, ev_ids: list[int] | None = None, lead_id: int | None = N
     if task_id is not None:
         # every lead the search found, including already-known ones whose evidence row belongs to an older task
         sql += " AND lead_id IN (SELECT lead_id FROM lead_tasks WHERE task_id=?)"; args.append(task_id)
-    counts: dict[str, int] = {}
+    rows = con.execute(sql, args).fetchall()
+    con.commit()  # end the read before the slow downloads
+    # Download and compare first, write after: a write transaction held across a slow download blocked other
+    # searches from saving ("database is locked").
+    results: list[tuple[str, str, str, int]] = []
     pages: dict[str, str | CannotCheck] = {}  # one fetch per URL
-    for ev in con.execute(sql, args).fetchall():
+    for ev in rows:
         url = ev["source_url"]
         if ev["is_summary"]:  # legacy imports (from_global_standard_v1) store a summary, never the exact words
             status, detail = "cannot_check", "this imported report stores a summary, not the client's exact words"
-            con.execute("UPDATE evidence SET check_status=?, check_detail=?, checked_at=? WHERE id=?",
-                        (status, detail, db.now(), ev["id"]))
-            counts[status] = counts.get(status, 0) + 1
-            continue
-        if url not in pages:
-            try:
-                pages[url] = fetch_text(url)
-            except CannotCheck as e:
-                pages[url] = e
-        page = pages[url]
-        status, detail = ("cannot_check", str(page)) if isinstance(page, CannotCheck) else compare(ev["quote"], page)
-        con.execute("UPDATE evidence SET check_status=?, check_detail=?, checked_at=? WHERE id=?",
-                    (status, detail, db.now(), ev["id"]))
-        counts[status] = counts.get(status, 0) + 1
+        else:
+            if url not in pages:
+                try:
+                    pages[url] = fetch_text(url)
+                except CannotCheck as e:
+                    pages[url] = e
+            page = pages[url]
+            status, detail = ("cannot_check", str(page)) if isinstance(page, CannotCheck) else compare(ev["quote"], page)
+        results.append((status, detail, db.now(), ev["id"]))
+    con.executemany("UPDATE evidence SET check_status=?, check_detail=?, checked_at=? WHERE id=?", results)
     con.commit()
+    counts: dict[str, int] = {}
+    for status, *_ in results:
+        counts[status] = counts.get(status, 0) + 1
     return counts
