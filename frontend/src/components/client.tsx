@@ -3,6 +3,7 @@ import { Archive, CalendarClock, Check, ChevronDown, Copy, ExternalLink, Eye, In
 import { api, type Lead } from '../lib/api'
 import { AGENT_SHORT, CHECK, FIT, PRIORITY, QUOTE, SECOND, STAGE, TYPE } from '../lib/terms'
 import { Badge, Button, ErrorNote, ago, useFetch } from './ui'
+import { href } from '../App'
 
 export const why = (l: Lead) => l.qualification_reason || l.signal_explanation || 'No reason recorded.'
 const budgetNoCurrency = (t: string) => /\d/.test(t) && !/[$€£₹¥]|\b[A-Z]{3}\b/.test(t)
@@ -91,6 +92,13 @@ export function ClientDrawer({ id, onClose, onChange }: { id: number; onClose: (
     }, 5000)
     return () => clearInterval(t)
   }, [verifying]) // eslint-disable-line
+  async function resolveDup(did: number, other: string, action: 'merged' | 'dismissed') {
+    if (action === 'merged' && !confirm(`Combine "${other}" into this client?
+
+Its quotes, notes, sales progress and history move here, missing details are filled in, and it disappears as a separate client. A backup is a good idea first (Business Profile > Backups).`)) return
+    setErr(null)
+    try { await api.post(`/api/duplicates/${did}/${action}${action === 'merged' ? `?keep=${id}` : ''}`); lead.reload(); onChange?.() } catch (e) { setErr((e as Error).message) }
+  }
   async function reverify() {
     setErr(null)
     try { setVerifying((await api.post<{ id: string }>(`/api/leads/${id}/reverify`)).id) } catch (e) { setErr((e as Error).message) }
@@ -160,6 +168,19 @@ export function ClientDrawer({ id, onClose, onChange }: { id: number; onClose: (
               </div>
             </div>)}
             <Button className="mt-1" disabled={checking} onClick={checkQuotes}>{checking ? 'Opening the source page…' : 'Check the quote on the source page'}</Button>
+          </Section>}
+
+          {!!l.duplicates?.length && <Section title="Possibly the same client">
+            <p className="mb-2 text-muted">RAVAN found another entry that looks like the same business. If it is, combine them so you keep one record.</p>
+            {l.duplicates.map(d => { const other = d.lead_id === l.id ? d.other_lead_id : d.lead_id
+              return <div key={d.id} className="mb-2 rounded-lg border border-line px-3 py-2">
+                <a className="font-medium text-accent underline" href={href('clients', { open: String(other) })}>{d.other_title}</a>
+                <div className="text-[11px] text-muted">{d.reason}</div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button variant="primary" onClick={() => resolveDup(d.id, d.other_title, 'merged')}>Same client: combine into this one</Button>
+                  <Button onClick={() => resolveDup(d.id, d.other_title, 'dismissed')}>Not the same</Button>
+                </div>
+              </div> })}
           </Section>}
 
           <Section title="Second opinion">

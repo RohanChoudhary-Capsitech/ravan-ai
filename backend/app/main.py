@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from . import backup, business, campaigns, db, quotecheck, runner, verify
+from . import backup, business, campaigns, db, merge, quotecheck, runner, verify
 from .providers import PROVIDERS
 import csv
 import io
@@ -296,13 +296,25 @@ def add_note(lid: int, n: NoteCreate):
 
 
 @app.post("/api/duplicates/{did}/{action}")
-def resolve_duplicate(did: int, action: str):
+def resolve_duplicate(did: int, action: str, keep: int | None = None):
+    """dismissed = not the same client. merged = combine both into `keep` (default: the one found first)."""
     if action not in ("dismissed", "merged"):
         raise HTTPException(400)
-    # shortcut: 'merged' only records the decision; evidence re-parenting is backlog item B-07.
-    con.execute("UPDATE duplicate_candidates SET status=? WHERE id=?", (action, did))
-    con.commit()
-    return {"ok": True}
+    d = _404(db.row(con.execute("SELECT * FROM duplicate_candidates WHERE id=? AND status='open'", (did,)).fetchone()),
+             "no open duplicate with this id")
+    pair = (d["other_lead_id"], d["lead_id"])  # other_lead_id is the earlier lead
+    if action == "dismissed":
+        con.execute("UPDATE duplicate_candidates SET status='dismissed' WHERE id=?", (did,))
+        db.audit(con, "lead", d["lead_id"], "not a duplicate", {"other_lead_id": d["other_lead_id"]})
+        con.commit()
+        return {"ok": True}
+    keep = keep if keep is not None else pair[0]
+    if keep not in pair:
+        raise HTTPException(400, "keep must be one of the two clients")
+    try:
+        return merge.merge(con, keep, pair[1] if keep == pair[0] else pair[0])
+    except merge.MergeError as e:
+        raise HTTPException(400, str(e))
 
 
 # ---- Overview: every number comes from stored rows ----

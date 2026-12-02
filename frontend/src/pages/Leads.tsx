@@ -83,7 +83,10 @@ function LeadDrawer({ id, onClose, onChange }: { id: number; onClose: () => void
     if (!note.trim()) return
     try { lead.setData(await api.post<Lead>(`/api/leads/${id}/notes`, { text: note })); setNote('') } catch (e) { setErr((e as Error).message) }
   }
-  async function resolveDup(did: number, action: string) { await api.post(`/api/duplicates/${did}/${action}`); lead.reload() }
+  async function resolveDup(did: number, action: string) {
+    if (action === 'merged' && !confirm('Merge that lead into this one? Its evidence, notes and history move here and it is removed as a separate lead.')) return
+    await api.post(`/api/duplicates/${did}/${action}${action === 'merged' ? `?keep=${id}` : ''}`); lead.reload()
+  }
 
   return <div className="fixed inset-0 z-20 flex justify-end bg-black/50" onClick={onClose}>
     <aside role="dialog" aria-modal="true" aria-label="Lead details" onClick={e => e.stopPropagation()}
@@ -168,7 +171,7 @@ function LeadDrawer({ id, onClose, onChange }: { id: number; onClose: () => void
 
           {l.duplicates && l.duplicates.length > 0 && <Sec title="Possible duplicates">
             {l.duplicates.map(d => <div key={d.id} className="flex items-center gap-2"><a className="flex-1 truncate text-accent underline" href={`#/leads/${d.lead_id === l.id ? d.other_lead_id : d.lead_id}`}>{d.other_title}</a>
-              <span className="text-[11px] text-muted">{d.reason}</span><Button variant="ghost" onClick={() => resolveDup(d.id, 'dismissed')}>Not a duplicate</Button></div>)}
+              <span className="text-[11px] text-muted">{d.reason}</span><Button variant="ghost" onClick={() => resolveDup(d.id, 'merged')}>Merge into this</Button><Button variant="ghost" onClick={() => resolveDup(d.id, 'dismissed')}>Not a duplicate</Button></div>)}
           </Sec>}
 
           <Sec title="Notes">

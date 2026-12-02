@@ -20,7 +20,7 @@
 | B-04 | Benchmark mode: the same objective on N agents, results compared side by side | Agent choice should be based on data | M |
 | ~~B-05~~ | **Done** (saved/repeating searches, `backend/app/campaigns.py`). Original note: Campaigns: saved objective + engine + agent + sources + freshness, run on demand | Removes retyping; prerequisite for B-08 | S |
 | B-06 | Outreach Studio: draft (via agent) -> edit -> approve -> copy; manual "contacted" tracking. Never sends | High owner value; uses existing profile facts | M |
-| B-07 | Duplicate merge that re-parents evidence and notes (today "merge" only records the decision) | Data hygiene | S |
+| ~~B-07~~ | **Done** (`backend/app/merge.py`). Original note: Duplicate merge that re-parents evidence and notes (today "merge" only records the decision) | Data hygiene | S |
 | ~~B-08~~ | **Done differently**: an in-app scheduler thread (runs while RAVAN is open; one catch-up run after a missed slot). Still open: optional Windows autostart at login so searches run without opening RAVAN. Original note: Scheduled discovery via Windows Task Scheduler calling `POST /api/campaigns/{id}/run` | Scheduled mode; needs B-05 | S |
 | ~~B-09~~ | **Done** (`backend/app/backup.py`, Business Profile > Backups). Not done: copying backups to another drive. Original note: Backup/restore: `sqlite3.backup()` snapshot + manifest, keep the last N (ClipCrop pattern) | Protect curated data | S |
 | B-10 | Optional free collectors (TED, UK FTS, Bluesky, Discourse JSON) after terms review, feeding the same ingest | Procurement carries agency-sized budgets | M |

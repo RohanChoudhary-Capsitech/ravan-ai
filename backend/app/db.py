@@ -132,6 +132,10 @@ CREATE TABLE IF NOT EXISTS audit (
   action TEXT NOT NULL,
   detail TEXT NOT NULL DEFAULT '{}'
 );
+CREATE TABLE IF NOT EXISTS lead_aliases (  -- URL of a lead merged into another (merge.py)
+  canonical_url TEXT PRIMARY KEY,
+  lead_id INTEGER NOT NULL REFERENCES leads(id)
+);
 CREATE TABLE IF NOT EXISTS campaigns (  -- saved searches, optionally repeated (campaigns.py)
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,

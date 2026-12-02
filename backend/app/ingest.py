@@ -126,7 +126,8 @@ def ingest_report(con, report: ResearchReport, task_id: str | None, provider: st
     for o in report.opportunities:
         key = canonical_url(o.source_url)
         a = assess(o, today, window_days)
-        existing = db.row(con.execute("SELECT * FROM leads WHERE canonical_url=?", (key,)).fetchone())
+        existing = db.row(con.execute("SELECT * FROM leads WHERE canonical_url=? OR id=(SELECT lead_id FROM "
+                                      "lead_aliases WHERE canonical_url=?)", (key, key)).fetchone())
         ts = db.now()
         if existing:
             lead_id = existing["id"]
