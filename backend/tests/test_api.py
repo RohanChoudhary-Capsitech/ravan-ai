@@ -121,3 +121,26 @@ def test_import_endpoint_and_mock_isolation(client):
 
 def test_unknown_provider_rejected(client):
     assert client.post("/api/tasks", json={"objective": "abc", "provider": "nope"}).status_code == 400
+
+
+def test_antigravity_reads_the_response_field():
+    """agy 1.5.x prints {"status":"SUCCESS","response":"<text>"}; the report JSON is inside that text."""
+    from app.providers import AntigravityProvider
+    out, meta = AntigravityProvider().parse(None, json.dumps(
+        {"status": "SUCCESS", "response": 'Here it is:\n{"a": 1}\n', "num_turns": 2}))
+    assert out == {"a": 1} and meta == {"status": "SUCCESS", "num_turns": 2}
+
+
+def test_add_a_client_from_a_pasted_link(client):
+    url = "https://www.linkedin.com/posts/founder_looking-for-unity-dev-activity-123"
+    text = "Looking for a Unity developer to build our casual mobile game\nBudget $8k, Android and iOS, start next month."
+    r = client.post("/api/leads/from-link", json={"url": url, "text": text})
+    assert r.status_code == 201 and r.json()["already_known"] is False
+    lead = client.get(f"/api/leads/{r.json()['lead_id']}").json()
+    assert lead["title"] == "Looking for a Unity developer to build our casual mobile game"
+    assert lead["agents"] == ["you"] and lead["source_platform"] == "linkedin.com"
+    assert lead["verification_status"] == "UNVERIFIED"  # the owner's paste is never auto-verified
+    again = client.post("/api/leads/from-link", json={"url": url + "?utm_source=share", "text": text})
+    assert again.json() == {"lead_id": r.json()["lead_id"], "already_known": True}
+    assert client.post("/api/leads/from-link", json={"url": "javascript:alert(1)", "text": text}).status_code == 422
+    assert client.post("/api/leads/from-link", json={"url": url, "text": "too short"}).status_code == 422

@@ -10,6 +10,10 @@ If fit depends on an unknown fact, say so in missing_information.
 {sources}
 Use public web search and public pages only. Do not log in anywhere and do not try to bypass CAPTCHAs or paywalls.
 LinkedIn, Discord, X and Reddit may only be used through public search results; never automate a logged-in account.
+Include LinkedIn: search public posts through your web search tool (for example site:linkedin.com/posts with the
+buyer's words). If a LinkedIn page needs a login, do not try to get past it: the words shown in the search result may
+be the evidence_quote, add "the full LinkedIn post needs a login to read" to missing_information, and list the URL in
+access_limitations.
 Record every source you could not reach in access_limitations. A blocked source is not the same as "no results".
 
 ## Rules

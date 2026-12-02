@@ -39,6 +39,15 @@ Upwork IS allowed in this campaign (this overrides any general Upwork exclusion 
 search the other sources too, and do not let Upwork make up most of the results.
 Report every source you could not reach in access_limitations.
 
+### LinkedIn (public posts only; run these on every search)
+Founders and publishers often post "we're looking for a mobile game developer" on LinkedIn. Search for them through
+your web search tool with site filters, for example:
+site:linkedin.com/posts "looking for" "mobile game developer"; site:linkedin.com/posts "hiring" "Unity developer" freelance;
+site:linkedin.com/posts "game development partner"; site:linkedin.com/posts "outsourcing" "mobile game";
+site:linkedin.com/feed/update "looking for" "game studio"; site:linkedin.com/pulse "mobile game" "development partner";
+site:linkedin.com/company game publisher "work with us". Also vary the wording with genres, engines and countries.
+Follow the LinkedIn login rules above; list every relevant LinkedIn URL you could not read in access_limitations.
+
 ### Qualify every candidate
 Buyer or service provider? Paid? Specifically mobile gaming? Still active? What development is needed? Individual or
 agency sized? Is the budget commercially reasonable? Legitimate contact or application method? Supported by the

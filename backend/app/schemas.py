@@ -221,3 +221,10 @@ class Settings(BaseModel):
 
 class NoteCreate(BaseModel):
     text: str = Field(min_length=1, max_length=10000)
+
+
+class LinkAdd(BaseModel):
+    """A client the owner found themselves (e.g. a LinkedIn post RAVAN cannot read): the link plus the post's words."""
+    url: str = Field(pattern=r"^https?://\S+$", max_length=2000)
+    text: str = Field(min_length=20, max_length=10000)
+    opportunity_type: OppType = "ACTIVE_REQUIREMENT"

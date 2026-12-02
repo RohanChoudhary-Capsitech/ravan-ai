@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Search, SlidersHorizontal, Users, X } from 'lucide-react'
-import type { Lead } from '../lib/api'
+import { Link2, Search, SlidersHorizontal, Users, X } from 'lucide-react'
+import { api, type Lead } from '../lib/api'
 import { AGENT_SHORT, FIT, PRIORITY, STAGE, TYPE } from '../lib/terms'
-import { Empty, ErrorNote, useFetch } from '../components/ui'
+import { Button, Empty, ErrorNote, useFetch } from '../components/ui'
 import { ClientCard, ClientDrawer } from '../components/client'
 import { PageHeader, go } from '../App'
 
@@ -16,6 +16,7 @@ const GROUP_LABEL: Record<string, string> = { contacted: 'Contacted', interested
 export default function Clients({ query, leadId }: { query: URLSearchParams; leadId?: number }) {
   const q = Object.fromEntries(query) as Record<string, string>
   const [text, setText] = useState('')
+  const [adding, setAdding] = useState(false)
   const [more, setMore] = useState(() => FILTERS.some(k => k !== 'campaign' && q[k]))  // open if one of them is in use
   const params = new URLSearchParams()
   for (const k of ['type', 'priority', 'stage', 'stage_group', 'fulfillment', 'agent', ...FILTERS]) if (q[k]) params.set(k, q[k])
@@ -66,6 +67,9 @@ export default function Clients({ query, leadId }: { query: URLSearchParams; lea
         <button type="button" aria-expanded={more} aria-controls="more-filters" onClick={() => setMore(m => !m)}
           className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] ${more ? 'border-primary text-accent' : 'border-line bg-surface hover:border-primary'}`}>
           <SlidersHorizontal size={14} />More filters</button>
+        <button type="button" aria-expanded={adding} aria-controls="add-link" onClick={() => setAdding(a => !a)}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] ${adding ? 'border-primary text-accent' : 'border-line bg-surface hover:border-primary'}`}>
+          <Link2 size={14} />Add from a link</button>
         <div className="relative ml-auto">
           <Search size={14} className="absolute top-2.5 left-2.5 text-muted" />
           <input aria-label="Search clients" placeholder="Search by name or need…" className="w-64 pl-8" value={text} onChange={e => setText(e.target.value)} />
@@ -86,6 +90,7 @@ export default function Clients({ query, leadId }: { query: URLSearchParams; lea
             <input aria-label="Service" placeholder="Service, e.g. porting" defaultValue={q.service ?? ''} onKeyDown={e => e.key === 'Enter' && set('service', (e.target as HTMLInputElement).value.trim())} onBlur={e => set('service', e.target.value.trim())} />
             <label className="flex items-center gap-2"><input type="checkbox" checked={q.budget === 'stated'} onChange={e => set('budget', e.target.checked ? 'stated' : '')} />Only clients who stated a budget</label>
       </div>}
+      {adding && <AddFromLink onAdded={id => { setAdding(false); leads.reload(); set('open', String(id)) }} />}
       {chips.length > 0 && <div className="flex flex-wrap gap-2">{chips.map(([k, label]) =>
         <button key={k} onClick={() => set(k, '')} className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-3 py-1 text-[12px] text-accent hover:bg-primary/25">{label}<X size={12} /></button>)}</div>}
       <ErrorNote error={leads.error} />
@@ -96,4 +101,29 @@ export default function Clients({ query, leadId }: { query: URLSearchParams; lea
     </div>
     {openId != null && <ClientDrawer id={openId} onClose={() => set('open', '')} onChange={leads.reload} />}
   </div>
+}
+
+// For posts RAVAN's researchers cannot read themselves, e.g. LinkedIn posts behind the login wall.
+function AddFromLink({ onAdded }: { onAdded: (leadId: number) => void }) {
+  const [url, setUrl] = useState('')
+  const [text, setText] = useState('')
+  const [type, setType] = useState('ACTIVE_REQUIREMENT')
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null)
+    try { onAdded((await api.post<{ lead_id: number }>('/api/leads/from-link', { url: url.trim(), text, opportunity_type: type })).lead_id) }
+    catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+  return <form id="add-link" onSubmit={submit} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4 text-[13px]">
+    <p className="text-muted">Found a client yourself, for example a LinkedIn post? RAVAN can't read LinkedIn behind its login, so paste the link and the post's words. It is scored like any other client and shows as found by you.</p>
+    <input aria-label="Link to the post" type="url" required placeholder="https://www.linkedin.com/posts/…" value={url} onChange={e => setUrl(e.target.value)} />
+    <textarea aria-label="The post's words" required minLength={20} rows={5} placeholder="Paste what the post says. The first line becomes the title." value={text} onChange={e => setText(e.target.value)} />
+    <div className="flex flex-wrap items-center gap-2">
+      <select aria-label="What kind of client" value={type} onChange={e => setType(e.target.value)}>
+        {TABS.filter(([v]) => v).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select>
+      <Button variant="primary" type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add client'}</Button>
+    </div>
+    <ErrorNote error={err} />
+  </form>
 }

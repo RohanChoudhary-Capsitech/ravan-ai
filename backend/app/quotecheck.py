@@ -95,7 +95,7 @@ def fetch_text(url: str) -> str:
             if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
                 url = urllib.parse.urljoin(url, e.headers["Location"])
                 continue
-            if e.code in (401, 403, 429, 451):
+            if e.code in (401, 403, 429, 451, 999):  # 999: LinkedIn's bot block
                 raise CannotCheck(f"the site blocks automatic reading (HTTP {e.code})")
             raise CannotCheck(f"page could not be loaded (HTTP {e.code})")
         except (urllib.error.URLError, TimeoutError, OSError) as e:

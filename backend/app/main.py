@@ -13,13 +13,14 @@ from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from . import backup, business, campaign_report, campaigns, db, merge, quotecheck, runner, verify
+from . import backup, business, campaign_report, campaigns, db, ingest, merge, quotecheck, runner, verify
 from .providers import PROVIDERS
 import csv
 import io
+import urllib.parse
 import uuid
 
-from .schemas import CampaignCreate, CampaignPatch, LeadPatch, NoteCreate, Profile, SearchCreate, Settings, TaskCreate
+from .schemas import CampaignCreate, CampaignPatch, LeadPatch, LinkAdd, NoteCreate, Profile, SearchCreate, Settings, TaskCreate
 
 con = db.PerThread()
 
@@ -262,6 +263,24 @@ def get_lead(lid: int):
                                           (str(lid),)))
     lead["priority"] = business.priority(lead)
     return lead
+
+
+@app.post("/api/leads/from-link", status_code=201)
+def add_from_link(body: LinkAdd):
+    """The owner pastes a post they found (LinkedIn needs a login, so RAVAN's researchers can't read it).
+    It goes through the normal import, so it is scored, de-duplicated and marked 'Found by: You'."""
+    text = body.text.strip()
+    title = next(l.strip() for l in text.splitlines() if l.strip())
+    host = (urllib.parse.urlsplit(body.url).hostname or "").removeprefix("www.")
+    report = {"notes": f"added by you from {host}", "opportunities": [{
+        "opportunity_type": body.opportunity_type, "title": title[:120], "description": text,
+        "source_url": body.url, "source_platform": host, "evidence_quote": text[:2000],
+        "missing_information": ["Added by you from a pasted link: who the buyer is, the budget and whether it is "
+                                "still open have not been checked. Use 'Second opinion' to have an AI check it."]}]}
+    stats = runner.import_report(con, report, provider="you")
+    lid = con.execute("SELECT id FROM leads WHERE canonical_url=? OR id=(SELECT lead_id FROM lead_aliases WHERE "
+                      "canonical_url=?)", (ingest.canonical_url(body.url),) * 2).fetchone()[0]
+    return {"lead_id": lid, "already_known": stats["updated"] > 0}
 
 
 @app.post("/api/leads/{lid}/reverify", status_code=201)

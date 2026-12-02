@@ -135,3 +135,14 @@ test('Mobile Gaming Clients campaign: one-click search, results by type, filters
   await page.goto('/#/dashboard')
   await expect(page.getByRole('region', { name: 'Mobile Gaming Clients' })).toBeVisible()
 })
+
+test('add a client yourself from a pasted link', async ({ page }) => {
+  await page.goto('/#/clients')
+  await page.getByRole('button', { name: 'Add from a link' }).click()
+  await page.getByLabel('Link to the post').fill('https://www.linkedin.com/posts/e2e-founder_hiring-activity-1')
+  await page.getByLabel("The post's words").fill('E2E: hiring a Godot developer for our puzzle game\nPaid, remote, Android first.')
+  await page.getByRole('button', { name: 'Add client' }).click()
+  const drawer = page.getByRole('dialog')
+  await expect(drawer).toContainText('E2E: hiring a Godot developer for our puzzle game')
+  await expect(drawer).toContainText('You')
+})

@@ -43,7 +43,7 @@ export const RESEARCHER: Record<string, string> = {
 }
 
 // Short names for "Found by" labels on clients
-export const AGENT_SHORT: Record<string, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', manual: 'Imported' }
+export const AGENT_SHORT: Record<string, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', manual: 'Imported', you: 'You' }
 
 // Result of RAVAN opening the source page itself and looking for the AI's quote (backend quotecheck.py)
 export const QUOTE: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'muted'; help: string }> = {

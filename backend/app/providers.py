@@ -180,7 +180,8 @@ class AntigravityProvider(ResearchProvider):
 
     def get_capabilities(self):
         return Capabilities(True, "unverified", True, notes=[
-            "agy -p --output-format json --json-schema; docs list no web-search tool for print mode",
+            "agy 1.5.22: web search works in print mode but returns Google redirect links, not the source page; "
+            "opening pages is blocked by its sandbox, so quotes cannot be confirmed",
             "Tool actions needing approval are soft-denied in headless mode"])
 
     def build(self, prompt, run_dir, timeout_s):
@@ -192,12 +193,13 @@ class AntigravityProvider(ResearchProvider):
     def parse(self, inv, stdout):
         d = json.loads(stdout[stdout.index("{"):])
         out = d.get("structured_output")
-        if out is None and isinstance(d.get("result"), str):
+        text = d.get("response", d.get("result"))  # agy 1.5.x puts the answer in "response"
+        if out is None and isinstance(text, str):
             try:
-                out = json.loads(d["result"])
+                out = json.loads(text[text.index("{"):text.rindex("}") + 1])
             except ValueError:
                 pass
-        return out, {k: v for k, v in d.items() if k not in ("structured_output", "result")}
+        return out, {k: v for k, v in d.items() if k not in ("structured_output", "result", "response")}
 
 
 PROVIDERS: dict[str, ResearchProvider] = {p.id: p for p in (ClaudeProvider(), CodexProvider(), AntigravityProvider())}
