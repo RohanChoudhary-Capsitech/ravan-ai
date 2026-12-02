@@ -1,0 +1,33 @@
+# Changelog
+
+## Unreleased
+### Added
+- "Found by" label on every client card and detail panel (Claude / Codex / Antigravity / Imported; several labels when more than one agent found the lead) and a "Found by" filter on Clients.
+
+## 0.2.0 — 2026-12-02 — Business View
+### Added
+- Business View (default) for non-technical users: a Dashboard with 8 clickable business metrics and today's recommended actions; Find Clients (3 searches, 5 topic presets, one-click team search); Clients (cards + plain-language detail panel); Sales Progress board; Business Report with CSV export and print/PDF; Business Profile. Advanced view keeps every technical page under "Agent operations".
+- First-run setup: services, client types, work mode (personal/agency/both), then start. Can be skipped or rerun.
+- Team search (`POST /api/searches`): every agent with confirmed web research runs the same search in parallel.
+- Real research stages per task (`searching`, `checking`, `organising`, `done`) shown as plain-language progress; live Codex web-search count.
+- Priority (high/medium/low/closed) derived from the deterministic score and gates; budget parsing that sums only explicitly stated, currency-tagged budgets.
+- Recommended actions: deadlines within 21 days, clients worth contacting, follow-ups due, re-found leads, prospects worth researching.
+- Outreach drafts from Business Profile facts only (`[placeholders]` for unknowns), follow-up dates, "mark as contacted".
+- Additive DB migrations (`tasks.stage`, `tasks.batch_id`, `leads.follow_up_on`, `leads.outreach_draft`, `settings`, `lead_tasks`).
+- 16 new backend tests (38 total).
+### Fixed
+- Concurrent dashboard requests could corrupt reads (500 / JSONDecodeError) because API threads shared one SQLite connection. Now one connection per thread; regression test added.
+- "Clients found by this search" missed leads that were already known; now tracked in `lead_tasks` (backfilled).
+- Removed the placeholder display names I had put into the profiles in 0.1.0; they appeared in outreach drafts as if real.
+
+## 0.1.0 — 2026-12-02 — Phase 0 + Phase 1 vertical slice
+### Added
+- Phase 0 validation of the Claude Code, Codex and Antigravity CLIs, plus a controlled benchmark (`docs/AGENT_CONNECTIVITY_REPORT.md`, `workspace/benchmark/`).
+- Provider layer for the three CLIs in documented non-interactive modes, with restricted tools and a per-task workspace.
+- Task runner: real subprocesses, timeout, cancellation (process-tree kill), heartbeat events, SSE stream, restart recovery (`interrupted`), retry.
+- `ravan.report.v1` agent contract (JSON Schema + Pydantic) and the legacy Global Lead Report Standard v1.0 importer.
+- Ingest: canonical-URL dedup, idempotent imports, cross-agent merge that keeps evidence and attribution, cross-source duplicate candidates, deterministic type-specific scoring, hard gates, no auto-VERIFIED.
+- Engines A/B/C as prompt templates (`prompts/`).
+- UI: Command Center, Client Hunter, Lead Generator, Opportunity Radar, Tasks & Runs, Leads (filters + detail drawer with evidence, review actions, notes, score override, history), Agents (live checks), Settings (profiles, import). Dark and light themes.
+- 21 backend tests; documentation set and ADRs 0001–0005.
+- Research files from 2026-12-02 preserved in `docs/research/`.

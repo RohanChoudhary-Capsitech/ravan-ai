@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["opportunities", "queries_executed", "sources_searched", "access_limitations", "notes"],
+  "properties": {
+    "opportunities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "buyer", "source_url", "source_platform", "publication_date", "deadline", "budget", "service", "evidence_quote", "paid_evidence", "confidence"],
+        "properties": {
+          "title": {"type": "string"},
+          "buyer": {"type": ["string", "null"]},
+          "source_url": {"type": "string"},
+          "source_platform": {"type": "string"},
+          "publication_date": {"type": ["string", "null"], "description": "YYYY-MM-DD as shown on the source page, null if not shown"},
+          "deadline": {"type": ["string", "null"]},
+          "budget": {"type": ["string", "null"]},
+          "service": {"type": "string"},
+          "evidence_quote": {"type": "string", "description": "Short verbatim excerpt from the source proving the requirement"},
+          "paid_evidence": {"type": ["string", "null"], "description": "Text showing the work is paid, null if not stated"},
+          "confidence": {"type": "string", "enum": ["high", "medium", "low"]}
+        }
+      }
+    },
+    "queries_executed": {"type": "array", "items": {"type": "string"}},
+    "sources_searched": {"type": "array", "items": {"type": "string"}},
+    "access_limitations": {"type": "array", "items": {"type": "string"}},
+    "notes": {"type": "string"}
+  }
+}

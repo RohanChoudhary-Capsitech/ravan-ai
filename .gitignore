@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+frontend/dist/
+data/
+workspace/runs/
+workspace/benchmark/*.out.json
+workspace/benchmark/*.events.jsonl
+workspace/benchmark/*.err.txt
+.env
+.env.*
+*.db
+*.db-*
+.claude/settings.local.json
+
+# real prospect data supplied by the owner; never commit
+docs/research/COMMUNITY_LEADS.json

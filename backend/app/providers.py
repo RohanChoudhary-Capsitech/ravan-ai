@@ -1,0 +1,202 @@
+"""Bring-Your-Own-Agent providers.
+
+Each provider wraps an official, unmodified CLI in its documented non-interactive mode,
+running under the owner's own login. No consumer-UI automation, no credential reading.
+Arguments are always passed as a list (never through a shell). The prompt goes via stdin
+or argv, the schema via file, and the working directory is a per-task scoped folder.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .schemas import REPORT_JSON_SCHEMA
+
+HOME = Path.home()
+
+
+@dataclass
+class Invocation:
+    argv: list[str]
+    stdin: str | None
+    result_file: Path        # where the provider's raw final output lands
+
+
+@dataclass
+class Capabilities:
+    non_interactive: bool
+    web_research: str        # "yes" | "no" | "unverified"
+    structured_output: bool
+    cancellable: bool = True
+    notes: list[str] = field(default_factory=list)
+
+
+class ResearchProvider:
+    id: str = ""
+    name: str = ""
+    candidates: list[Path] = []
+    env_var: str = ""
+
+    def executable(self) -> str | None:
+        override = os.environ.get(self.env_var)
+        if override and Path(override).is_file():
+            return override
+        found = shutil.which(self.id)
+        if found:
+            return found
+        return next((str(p) for p in self.candidates if p.is_file()), None)
+
+    def check_availability(self) -> dict:
+        exe = self.executable()
+        out = {"id": self.id, "name": self.name, "executable": exe, "installed": bool(exe),
+               "version": None, "authenticated": None, "auth_detail": None}
+        if not exe:
+            return out
+        out["version"] = _run([exe, "--version"])[1].strip()[:80] or None
+        out["authenticated"], out["auth_detail"] = self._auth(exe)
+        return out
+
+    def _auth(self, exe) -> tuple[bool | None, str]:
+        return None, "no documented non-interactive auth check"
+
+    def get_capabilities(self) -> Capabilities:
+        raise NotImplementedError
+
+    def build(self, prompt: str, run_dir: Path, timeout_s: int) -> Invocation:
+        raise NotImplementedError
+
+    def parse(self, inv: Invocation, stdout: str) -> tuple[dict | None, dict]:
+        """Return (report_dict or None, usage info)."""
+        raise NotImplementedError
+
+
+def _run(argv, timeout=30) -> tuple[int, str]:
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, encoding="utf-8",
+                           errors="replace", stdin=subprocess.DEVNULL)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return -1, str(e)
+
+
+def _write_schema(run_dir: Path) -> Path:
+    p = run_dir / "schema.json"
+    p.write_text(json.dumps(REPORT_JSON_SCHEMA), encoding="utf-8")
+    return p
+
+
+class ClaudeProvider(ResearchProvider):
+    id, name, env_var = "claude", "Anthropic Claude Code", "RAVAN_CLAUDE_EXE"
+    candidates = [HOME / ".local/bin/claude.exe", HOME / ".local/bin/claude"]
+
+    def _auth(self, exe):
+        code, out = _run([exe, "auth", "status"])
+        try:
+            d = json.loads(out[out.index("{"):])
+            return bool(d.get("loggedIn")), f"{d.get('authMethod')} ({d.get('subscriptionType')})"
+        except (ValueError, KeyError):
+            return None, out.strip()[:200]
+
+    def get_capabilities(self):
+        return Capabilities(True, "yes", True, notes=[
+            "claude -p with --json-schema; tools restricted to WebSearch,WebFetch",
+            "Runs the unmodified CLI under the owner's own subscription login",
+            "Do not use --bare: it ignores subscription OAuth and requires an API key"])
+
+    def build(self, prompt, run_dir, timeout_s):
+        schema = json.dumps(REPORT_JSON_SCHEMA)
+        argv = [self.executable(), "-p", "--output-format", "json", "--json-schema", schema,
+                "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch",
+                "--no-session-persistence"]
+        return Invocation(argv, prompt, run_dir / "stdout.txt")
+
+    def parse(self, inv, stdout):
+        d = json.loads(stdout[stdout.index("{"):])
+        usage = {k: d.get(k) for k in ("duration_ms", "num_turns", "total_cost_usd", "is_error", "subtype")}
+        if d.get("is_error"):
+            raise RuntimeError(str(d.get("result"))[:500])
+        return d.get("structured_output"), usage
+
+
+class CodexProvider(ResearchProvider):
+    id, name, env_var = "codex", "OpenAI Codex", "RAVAN_CODEX_EXE"
+    # The .sandbox-bin copy lacks codex-code-mode-host.exe, so its web tool cannot start (Phase 0 finding).
+    candidates = [HOME / ".codex/.sandbox-bin/codex.exe"]
+
+    def executable(self):
+        override = os.environ.get(self.env_var)
+        if override and Path(override).is_file():
+            return override
+        # The Codex desktop app records its full CLI location (WindowsApps can't be listed, only opened by path).
+        try:
+            cfg = (HOME / ".codex/config.toml").read_text(encoding="utf-8")
+            m = re.search(r"""CODEX_CLI_PATH\s*=\s*['"]([^'"]+codex\.exe)['"]""", cfg)
+            if m and Path(m.group(1)).is_file():
+                return m.group(1)
+        except OSError:
+            pass
+        return shutil.which("codex") or next((str(p) for p in self.candidates if p.is_file()), None)
+
+    def _auth(self, exe):
+        code, out = _run([exe, "login", "status"])
+        return (code == 0 and "logged in" in out.lower()), out.strip()[:200]
+
+    def get_capabilities(self):
+        return Capabilities(True, "yes", True, notes=[
+            "codex --search exec with --output-schema; read-only sandbox; --ignore-user-config",
+            "Shares the ChatGPT plan's Codex usage limits (5-hour window)"])
+
+    def build(self, prompt, run_dir, timeout_s):
+        schema = _write_schema(run_dir)
+        last = run_dir / "last_message.json"
+        argv = [self.executable(), "--search", "exec", "--ignore-user-config", "--skip-git-repo-check",
+                "--ephemeral", "--sandbox", "read-only", "--output-schema", str(schema),
+                "-o", str(last), "--json", "-C", str(run_dir), "-"]
+        return Invocation(argv, prompt, last)
+
+    def parse(self, inv, stdout):
+        usage, err = {}, None
+        for line in stdout.splitlines():
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("type") == "turn.completed":
+                usage = e.get("usage") or {}
+            elif e.get("type") in ("turn.failed", "error"):
+                err = (e.get("error") or {}).get("message") or e.get("message")
+        if not inv.result_file.is_file():
+            raise RuntimeError(err or "codex produced no final message")
+        return json.loads(inv.result_file.read_text(encoding="utf-8")), usage
+
+
+class AntigravityProvider(ResearchProvider):
+    id, name, env_var = "antigravity", "Google Antigravity (agy)", "RAVAN_AGY_EXE"
+    candidates = [HOME / ".gemini/bin/agy.exe", HOME / ".gemini/bin/agy"]
+
+    def get_capabilities(self):
+        return Capabilities(True, "unverified", True, notes=[
+            "agy -p --output-format json --json-schema; docs list no web-search tool for print mode",
+            "Tool actions needing approval are soft-denied in headless mode"])
+
+    def build(self, prompt, run_dir, timeout_s):
+        schema = _write_schema(run_dir)
+        argv = [self.executable(), "-p", prompt, "--output-format", "json", "--json-schema", str(schema),
+                "--print-timeout", f"{timeout_s}s"]
+        return Invocation(argv, None, run_dir / "stdout.txt")
+
+    def parse(self, inv, stdout):
+        d = json.loads(stdout[stdout.index("{"):])
+        out = d.get("structured_output")
+        if out is None and isinstance(d.get("result"), str):
+            try:
+                out = json.loads(d["result"])
+            except ValueError:
+                pass
+        return out, {k: v for k, v in d.items() if k not in ("structured_output", "result")}
+
+
+PROVIDERS: dict[str, ResearchProvider] = {p.id: p for p in (ClaudeProvider(), CodexProvider(), AntigravityProvider())}

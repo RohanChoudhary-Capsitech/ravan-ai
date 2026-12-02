@@ -1,0 +1,406 @@
+"""RAVAN AI local API. Binds to loopback only (see scripts/start.ps1)."""
+import asyncio
+import json
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import Body, FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+
+from . import business, db, runner
+from .providers import PROVIDERS
+import csv
+import io
+import uuid
+
+from .schemas import LeadPatch, NoteCreate, Profile, SearchCreate, Settings, TaskCreate
+
+con = db.PerThread()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    db.init(con)
+    runner.recover_interrupted(con)
+    yield
+
+
+app = FastAPI(title="RAVAN AI", version="0.1.0", lifespan=lifespan)
+# Reject non-local Host headers (DNS-rebinding protection for a loopback service).
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+                   allow_methods=["*"], allow_headers=["*"])
+
+
+def _404(x, what="not found"):
+    if x is None:
+        raise HTTPException(404, what)
+    return x
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "db": str(db.DB_PATH)}
+
+
+# ---- Agents ----
+_agent_cache: dict = {"t": 0, "v": None}
+
+
+@app.get("/api/agents")
+def agents(refresh: bool = False):
+    if refresh or not _agent_cache["v"] or time.time() - _agent_cache["t"] > 300:
+        out = []
+        for p in PROVIDERS.values():
+            info = p.check_availability()
+            info["capabilities"] = p.get_capabilities().__dict__
+            last = db.row(con.execute("SELECT id, status, finished_at, failure_reason FROM tasks WHERE provider=? "
+                                      "ORDER BY created_at DESC LIMIT 1", (p.id,)).fetchone())
+            info["last_task"] = last
+            out.append(info)
+        _agent_cache.update(t=time.time(), v=out)
+    return _agent_cache["v"]
+
+
+# ---- Profiles ----
+@app.get("/api/profiles/{pid}")
+def get_profile(pid: str):
+    if pid not in ("personal", "agency"):
+        raise HTTPException(404)
+    r = db.row(con.execute("SELECT data, updated_at FROM profiles WHERE id=?", (pid,)).fetchone())
+    return {"id": pid, "data": Profile(**(r["data"] if r else {})).model_dump(), "updated_at": r and r["updated_at"]}
+
+
+@app.put("/api/profiles/{pid}")
+def put_profile(pid: str, p: Profile):
+    if pid not in ("personal", "agency"):
+        raise HTTPException(404)
+    con.execute("INSERT INTO profiles(id, data, updated_at) VALUES (?,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
+                (pid, p.model_dump_json(), db.now()))
+    db.audit(con, "profile", pid, "updated")
+    con.commit()
+    return get_profile(pid)
+
+
+# ---- Tasks ----
+@app.post("/api/tasks", status_code=201)
+def create_task(req: TaskCreate):
+    try:
+        return runner.create(con, req)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/tasks")
+def list_tasks(limit: int = Query(50, le=500)):
+    return db.rows(con.execute("SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?", (limit,)))
+
+
+@app.get("/api/tasks/{tid}")
+def get_task(tid: str):
+    t = _404(db.row(con.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()))
+    t["events"] = db.rows(con.execute("SELECT * FROM task_events WHERE task_id=? ORDER BY id", (tid,)))
+    t["leads"] = db.rows(con.execute("SELECT DISTINCT l.id, l.title, l.opportunity_type, l.score FROM leads l "
+                                     "JOIN lead_tasks e ON e.lead_id=l.id WHERE e.task_id=?", (tid,)))
+    t["rejections"] = db.rows(con.execute("SELECT source_url, reason FROM rejections WHERE task_id=?", (tid,)))
+    return t
+
+
+@app.post("/api/tasks/{tid}/cancel")
+def cancel_task(tid: str):
+    if not runner.cancel(con, tid):
+        raise HTTPException(409, "task is not running in this server process")
+    return {"ok": True}
+
+
+@app.post("/api/tasks/{tid}/retry", status_code=201)
+def retry_task(tid: str):
+    t = _404(db.row(con.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()))
+    if t["engine"] == "import":
+        raise HTTPException(400, "imports cannot be retried")
+    return create_task(TaskCreate(objective=t["objective"], engine=t["engine"], provider=t["provider"],
+                                  profile_scope=t["profile_scope"], allowed_sources=t["allowed_sources"],
+                                  freshness_days=t["freshness_days"], timeout_s=t["timeout_s"]))
+
+
+@app.get("/api/tasks/{tid}/stream")
+async def stream_task(tid: str, after: int = 0):
+    """Server-Sent Events of real task_events rows; closes when the task reaches a final state."""
+    _404(con.execute("SELECT 1 FROM tasks WHERE id=?", (tid,)).fetchone())
+
+    async def gen():
+        last = after
+        while True:
+            evs = db.rows(con.execute("SELECT * FROM task_events WHERE task_id=? AND id>? ORDER BY id", (tid, last)))
+            for e in evs:
+                last = e["id"]
+                yield f"id: {e['id']}\ndata: {json.dumps(e)}\n\n"
+            status = con.execute("SELECT status FROM tasks WHERE id=?", (tid,)).fetchone()["status"]
+            if status not in ("queued", "running"):
+                yield f"event: done\ndata: {json.dumps({'status': status})}\n\n"
+                return
+            await asyncio.sleep(1)
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+# ---- Import (manual / native-workflow adapter) ----
+@app.post("/api/import", status_code=201)
+def import_report(payload: dict = Body(...), provider: str = "manual", mock: bool = False):
+    try:
+        return runner.import_report(con, payload, provider=provider, is_mock=mock)
+    except (ValidationError, ValueError, KeyError) as e:
+        raise HTTPException(422, f"invalid report: {e}")
+
+
+# ---- Leads ----
+LEAD_SORTS = {"score": "COALESCE(score_override, score) DESC", "newest": "created_at DESC",
+              "published": "publication_date DESC", "deadline": "deadline ASC"}
+
+
+def _with_priority(leads):
+    for l in leads:
+        l["priority"] = business.priority(l)
+    return leads
+
+
+STAGE_GROUPS = {"contacted": business.IN_PROGRESS + ("WON", "LOST"), "interested": business.INTERESTED,
+                "open": business.OPEN_STAGES}
+
+
+@app.get("/api/leads")
+def list_leads(type: str | None = None, fulfillment: str | None = None, verification: str | None = None,
+               stage: str | None = None, state: str | None = None, agent: str | None = None, q: str | None = None,
+               priority: str | None = None, stage_group: str | None = None, task: str | None = None,
+               include_mock: bool = False, sort: str = "score", limit: int = Query(500, le=2000)):
+    where, args = [], []
+    if stage_group in STAGE_GROUPS:
+        where.append(f"sales_stage IN ({','.join('?' * len(STAGE_GROUPS[stage_group]))})")
+        args += STAGE_GROUPS[stage_group]
+    if task:
+        where.append("id IN (SELECT lead_id FROM lead_tasks WHERE task_id IN "
+                     "(SELECT id FROM tasks WHERE id=? OR batch_id=?))")
+        args += [task, task]
+    for col, val in (("opportunity_type", type), ("fulfillment", fulfillment), ("verification_status", verification),
+                     ("sales_stage", stage), ("opportunity_state", state)):
+        if val:
+            where.append(f"{col}=?")
+            args.append(val)
+    if agent:
+        where.append("agents LIKE ?")
+        args.append(f'%"{agent}"%')
+    if q:
+        where.append("(title LIKE ? OR company LIKE ? OR service LIKE ? OR description LIKE ? OR country LIKE ?)")
+        args += [f"%{q}%"] * 5
+    if not include_mock:
+        where.append("is_mock=0")
+    sql = "SELECT * FROM leads" + (" WHERE " + " AND ".join(where) if where else "")
+    sql += f" ORDER BY {LEAD_SORTS.get(sort, LEAD_SORTS['score'])} LIMIT ?"
+    leads = _with_priority(db.rows(con.execute(sql, (*args, limit))))
+    if priority:  # computed in Python because hard gates live in score_breakdown JSON
+        leads = [l for l in leads if l["priority"] in priority.split(",")]
+    return leads
+
+
+@app.get("/api/leads/{lid}")
+def get_lead(lid: int):
+    lead = _404(db.row(con.execute("SELECT * FROM leads WHERE id=?", (lid,)).fetchone()))
+    lead["evidence"] = db.rows(con.execute("SELECT * FROM evidence WHERE lead_id=? ORDER BY id", (lid,)))
+    lead["notes"] = db.rows(con.execute("SELECT * FROM notes WHERE lead_id=? ORDER BY id DESC", (lid,)))
+    lead["duplicates"] = db.rows(con.execute(
+        "SELECT d.*, l.title AS other_title FROM duplicate_candidates d JOIN leads l ON l.id = "
+        "CASE WHEN d.lead_id=? THEN d.other_lead_id ELSE d.lead_id END "
+        "WHERE (d.lead_id=? OR d.other_lead_id=?) AND d.status='open'", (lid, lid, lid)))
+    lead["history"] = db.rows(con.execute("SELECT * FROM audit WHERE entity='lead' AND entity_id=? ORDER BY id DESC",
+                                          (str(lid),)))
+    lead["priority"] = business.priority(lead)
+    return lead
+
+
+@app.get("/api/leads/{lid}/draft")
+def draft_template(lid: int):
+    lead = _404(db.row(con.execute("SELECT * FROM leads WHERE id=?", (lid,)).fetchone()))
+    return {"text": business.draft(con, lead), "kind": "template",
+            "note": "Built only from your business profile and this opportunity. Fill any [brackets] before sending."}
+
+
+@app.patch("/api/leads/{lid}")
+def patch_lead(lid: int, p: LeadPatch):
+    _404(con.execute("SELECT 1 FROM leads WHERE id=?", (lid,)).fetchone())
+    changes = p.model_dump(exclude_unset=True)
+    if changes.get("sales_stage") == "CONTACTED":
+        db.audit(con, "lead", lid, "marked_contacted")
+    if "score_override" in changes and changes["score_override"] is not None and not (changes.get("override_reason") or "").strip():
+        raise HTTPException(422, "a score override needs a reason")
+    if changes.get("verification_status") == "VERIFIED":
+        changes["last_verified"] = db.now()
+    if not changes:
+        return get_lead(lid)
+    sets = ", ".join(f"{k}=?" for k in changes)
+    con.execute(f"UPDATE leads SET {sets}, updated_at=? WHERE id=?", (*changes.values(), db.now(), lid))
+    db.audit(con, "lead", lid, "updated_by_owner", changes)
+    con.commit()
+    return get_lead(lid)
+
+
+@app.post("/api/leads/{lid}/notes", status_code=201)
+def add_note(lid: int, n: NoteCreate):
+    _404(con.execute("SELECT 1 FROM leads WHERE id=?", (lid,)).fetchone())
+    con.execute("INSERT INTO notes(lead_id, ts, text) VALUES (?,?,?)", (lid, db.now(), n.text))
+    con.commit()
+    return get_lead(lid)
+
+
+@app.post("/api/duplicates/{did}/{action}")
+def resolve_duplicate(did: int, action: str):
+    if action not in ("dismissed", "merged"):
+        raise HTTPException(400)
+    # shortcut: 'merged' only records the decision; evidence re-parenting is backlog item B-07.
+    con.execute("UPDATE duplicate_candidates SET status=? WHERE id=?", (action, did))
+    con.commit()
+    return {"ok": True}
+
+
+# ---- Overview: every number comes from stored rows ----
+@app.get("/api/overview")
+def overview():
+    q = lambda sql, *a: con.execute(sql, a).fetchone()[0]
+    by = lambda col: {r[0]: r[1] for r in con.execute(
+        f"SELECT {col}, COUNT(*) FROM leads WHERE is_mock=0 GROUP BY {col}")}
+    leads = _with_priority(db.rows(con.execute("SELECT * FROM leads WHERE is_mock=0")))
+    return {
+        "high_priority": sum(l["priority"] == "high" for l in leads),
+        "contacted": sum(l["sales_stage"] in STAGE_GROUPS["contacted"] for l in leads),
+        "interested": sum(l["sales_stage"] in business.INTERESTED for l in leads),
+        "won": sum(l["sales_stage"] == "WON" for l in leads),
+        "known_value": business.known_value(leads),
+        "leads_total": q("SELECT COUNT(*) FROM leads WHERE is_mock=0"),
+        "by_type": by("opportunity_type"), "by_fulfillment": by("fulfillment"),
+        "by_verification": by("verification_status"), "by_stage": by("sales_stage"),
+        "needs_review": q("SELECT COUNT(*) FROM leads WHERE is_mock=0 AND sales_stage='DISCOVERED' "
+                          "AND verification_status!='REJECTED'"),
+        "open_duplicates": q("SELECT COUNT(*) FROM duplicate_candidates WHERE status='open'"),
+        "tasks_running": q("SELECT COUNT(*) FROM tasks WHERE status IN ('queued','running')"),
+        "recent_tasks": db.rows(con.execute("SELECT id, engine, provider, status, created_at, stats FROM tasks "
+                                            "ORDER BY created_at DESC LIMIT 6")),
+        "top_leads": db.rows(con.execute("SELECT id, title, company, opportunity_type, fulfillment, "
+                                         "COALESCE(score_override, score) AS score, verification_status FROM leads "
+                                         "WHERE is_mock=0 AND sales_stage NOT IN ('ARCHIVED','LOST') AND "
+                                         "verification_status!='REJECTED' ORDER BY 6 DESC LIMIT 6")),
+    }
+
+
+# ---- Business view ----
+@app.get("/api/settings")
+def get_settings():
+    stored = {k: business.setting(con, k) for k in Settings.model_fields}
+    return Settings(**{k: v for k, v in stored.items() if v is not None}).model_dump()
+
+
+@app.put("/api/settings")
+def put_settings(st: Settings):
+    for k, v in st.model_dump().items():
+        con.execute("INSERT INTO settings(key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (k, json.dumps(v)))
+    con.commit()
+    return get_settings()
+
+
+def _research_team(requested: list[str] | None) -> list[str]:
+    """Agents whose web research is confirmed and that are installed."""
+    ids = [p.id for p in PROVIDERS.values() if p.get_capabilities().web_research == "yes" and p.executable()]
+    return [i for i in ids if i in requested] if requested else ids
+
+
+@app.post("/api/searches", status_code=201)
+def start_search(req: SearchCreate):
+    team = _research_team(req.providers)
+    if not team:
+        raise HTTPException(503, "Research is temporarily unavailable: no research agent is installed and ready.")
+    mode = business.setting(con, "work_mode", "both")
+    scope = {"personal": "personal", "agency": "agency"}.get(mode, "combined")
+    batch = "S" + time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+    tasks = [runner.create(con, TaskCreate(objective=req.objective, engine=req.engine, provider=p, profile_scope=scope,
+                                           allowed_sources=req.allowed_sources, freshness_days=req.freshness_days),
+                           batch_id=batch) for p in team]
+    return {"batch_id": batch, "tasks": tasks}
+
+
+@app.get("/api/searches")
+def list_searches(limit: int = 10):
+    """Tasks grouped into searches (a team search = one batch; older single tasks = their own search)."""
+    rows = db.rows(con.execute("SELECT * FROM tasks WHERE engine != 'import' ORDER BY created_at DESC LIMIT 200"))
+    groups: dict[str, list] = {}
+    for t in rows:
+        groups.setdefault(t["batch_id"] or t["id"], []).append(t)
+    out = []
+    for key, ts in list(groups.items())[:limit]:
+        active = [t for t in ts if t["status"] in ("queued", "running")]
+        ok = [t for t in ts if t["status"] == "succeeded"]
+
+        def union(k):
+            return sorted({x for t in ok for x in (t["stats"].get(k) or [])})
+        out.append({
+            "id": key, "objective": ts[0]["objective"], "engine": ts[0]["engine"], "created_at": ts[-1]["created_at"],
+            "status": "running" if active else "done" if ok else "failed",
+            "researchers": [{"task_id": t["id"], "provider": t["provider"], "status": t["status"], "stage": t["stage"],
+                             "found": t["stats"].get("inserted"), "already_known": t["stats"].get("updated"),
+                             "excluded": t["stats"].get("rejected_by_agent"), "duration_s": t["stats"].get("duration_s"),
+                             "started_at": t["started_at"], "problem": t["failure_reason"],
+                             # only Codex streams its searches; others report at the end (None = not observable)
+                             "web_searches": con.execute("SELECT COUNT(*) FROM task_events WHERE task_id=? AND "
+                                                         "message LIKE 'web search:%'", (t["id"],)).fetchone()[0]
+                             if t["provider"] == "codex" else None} for t in ts],
+            "new_clients": sum(t["stats"].get("inserted") or 0 for t in ok),
+            "sources_searched": union("sources_searched"), "sources_unavailable": union("access_limitations"),
+        })
+    return out
+
+
+@app.get("/api/actions")
+def recommended_actions():
+    return business.actions(con)
+
+
+@app.get("/api/report")
+def get_report(days: int = Query(7, ge=1, le=365)):
+    return business.report(con, days)
+
+
+@app.get("/api/report/clients.csv")
+def export_clients():
+    """Business export: no logs, prompts or technical scores."""
+    leads = _with_priority(db.rows(con.execute("SELECT * FROM leads WHERE is_mock=0 ORDER BY created_at DESC")))
+    kind = {"ACTIVE_REQUIREMENT": "Needs services now", "EMERGING_SIGNAL": "Future opportunity",
+            "ICP_PROSPECT": "Potential customer"}
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Client", "What they need", "Type", "Priority", "Budget", "Deadline", "Found on", "Published",
+                "Discovered", "Checked", "Suitable for", "Sales progress", "Next step", "Source link"])
+    for l in leads:
+        w.writerow([l["company"] or l["buyer"] or "", l["service"] or l["title"], kind[l["opportunity_type"]],
+                    l["priority"], l["budget_text"] or "Not disclosed", l["deadline"] or "", l["source_platform"] or "",
+                    l["publication_date"] or "", l["created_at"][:10], l["verification_status"].replace("_", " ").lower(),
+                    l["fulfillment"].replace("_", " ").lower(), l["sales_stage"].lower(), l["next_action"] or "",
+                    l["source_url"]])
+    return PlainTextResponse(buf.getvalue(), media_type="text/csv",
+                             headers={"Content-Disposition": "attachment; filename=ravan-clients.csv"})
+
+
+# ---- Frontend (built) ----
+DIST = db.ROOT / "frontend" / "dist"
+if DIST.is_dir():
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        f = (DIST / path).resolve()
+        if path and f.is_file() and DIST.resolve() in f.parents:
+            return FileResponse(f)
+        return FileResponse(DIST / "index.html")

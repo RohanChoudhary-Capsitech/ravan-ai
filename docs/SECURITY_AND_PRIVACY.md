@@ -1,0 +1,26 @@
+# Security and privacy
+
+## Implemented
+| Control | Where |
+|---|---|
+| Loopback-only server (`--host 127.0.0.1`) | `scripts/start.ps1` |
+| Host-header allow-list (DNS-rebinding protection) | `main.py` `TrustedHostMiddleware`, tested |
+| CORS limited to the local Vite dev origin | `main.py` |
+| Subprocesses get argv lists, never a shell string; prompts go via stdin or argv, not interpolated into commands | `providers.py`, `runner.py` |
+| No arbitrary terminal for the AI: Claude runs with `--tools WebSearch,WebFetch` only; Codex with `--sandbox read-only` and `--ignore-user-config` (the owner's personal plugins and MCP servers are not loaded); Antigravity without `--dangerously-skip-permissions`, so tool approvals are soft-denied | `providers.py` |
+| Each task runs in its own folder, `workspace/runs/<task_id>` | `runner.py` |
+| Prompt-injection defence: the prompt tells agents that page text is untrusted data, and agent output is accepted only as schema-validated JSON. Nothing in it is ever executed or followed by RAVAN | `prompts/_common.md`, `schemas.py` |
+| Input validation on every API body (Pydantic, length limits, enums) | `schemas.py` |
+| External links open with `rel="noreferrer noopener"`, and lead text is rendered as text (React escapes it) | frontend |
+| Audit history of lead and profile changes | `audit` table |
+| No automated outreach | no sending code exists |
+| Secrets are never read: provider auth checks call the CLIs' own `auth status` / `login status` commands, and credential files are not opened | `providers.py` |
+| `.gitignore` excludes `data/`, `workspace/runs/`, `.venv`, `.env*` | repo root |
+
+## Data shared with cloud agents
+A research task sends **the objective, the selected profile facts, and the source list** to the chosen agent's vendor (Anthropic, OpenAI or Google) under the owner's account. The lead database is never sent. The task form says this before each run.
+
+## Not yet implemented
+- Database backup and restore (B-09).
+- Redacting secrets from stored stdout/stderr. Today the CLIs do not print tokens; revisit if a provider starts to.
+- Per-source allow-lists enforced in code. Today they are enforced in the prompt only, and an agent could ignore them. The run's `sources_searched` makes this visible.
