@@ -105,8 +105,12 @@ def test_lead_review_actions(client):
     assert client.post(f"/api/leads/{lid}/notes", json={"text": "call Monday"}).json()["notes"][0]["text"]
 
 
+RESEARCH = Path(__file__).resolve().parents[2] / "docs/research/COMMUNITY_LEADS.json"
+
+
+@pytest.mark.skipif(not RESEARCH.exists(), reason="docs/research/COMMUNITY_LEADS.json is private and not in git")
 def test_import_endpoint_and_mock_isolation(client):
-    doc = json.loads((Path(__file__).resolve().parents[2] / "docs/research/COMMUNITY_LEADS.json").read_text("utf-8"))
+    doc = json.loads(RESEARCH.read_text("utf-8"))
     r = client.post("/api/import", json=doc).json()
     assert r["inserted"] == 3
     assert client.post("/api/import", json=doc).json()["inserted"] == 0

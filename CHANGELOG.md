@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+### Added
+- UI tests (B-11): 12 Playwright tests (`npm run test:ui`) covering the main Business View flows against a throwaway database and a test-only fixture agent (`RAVAN_FIXTURE_AGENT=1`), using the installed Edge. Any JavaScript error fails a test.
+### Fixed
+- Two backend tests failed on a fresh clone because they read real prospect data that is not in git; they now skip with a clear reason.
 ### Changed
 - New look: clean white-and-blue design by default (blue accents, white cards with soft shadows, rounded buttons, a glowing dashboard header, blue logo). Dark mode is still one click away (moon icon, bottom-left) and is now navy-blue. People who had the old purple dark theme saved start on the new light design.
 ### Added

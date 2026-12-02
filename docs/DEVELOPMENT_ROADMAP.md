@@ -24,7 +24,7 @@
 | ~~B-08~~ | **Done differently**: an in-app scheduler thread (runs while RAVAN is open; one catch-up run after a missed slot). Still open: optional Windows autostart at login so searches run without opening RAVAN. Original note: Scheduled discovery via Windows Task Scheduler calling `POST /api/campaigns/{id}/run` | Scheduled mode; needs B-05 | S |
 | ~~B-09~~ | **Done** (`backend/app/backup.py`, Business Profile > Backups). Not done: copying backups to another drive. Original note: Backup/restore: `sqlite3.backup()` snapshot + manifest, keep the last N (ClipCrop pattern) | Protect curated data | S |
 | B-10 | Optional free collectors (TED, UK FTS, Bluesky, Discourse JSON) after terms review, feeding the same ingest | Procurement carries agency-sized budgets | M |
-| B-11 | Vitest + Playwright smoke tests for the UI | Regression safety | M |
+| ~~B-11~~ | **Done** with Playwright only (12 tests; plain functions are tested in Playwright too, so no Vitest). Original note: Vitest + Playwright smoke tests for the UI | Regression safety | M |
 | B-12 | Watchlist re-check schedule per lead (interval + escalation when intent strengthens) | Opportunity Radar follow-through | M |
 | B-13 | Knowledge Base (portfolio, case studies, pricing) as structured profile extensions | Better fit judgements and outreach | S |
 | B-14 | Stream Claude progress (`--output-format stream-json`) to show searches live | Today Claude reports only at the end | S |

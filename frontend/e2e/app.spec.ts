@@ -1,0 +1,116 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// Smoke tests of the Business View against a throwaway database (see playwright.config.ts).
+// Tests run in order and share data: 4 seeded fixture leads (2 by "codex", 2 by "claude").
+
+const errors: string[] = []
+test.beforeEach(async ({ page }) => {
+  page.on('pageerror', e => errors.push(`${page.url()}: ${e.message}`))
+  page.on('console', m => { if (m.type() === 'error') errors.push(`${page.url()}: ${m.text()}`) })
+})
+test.afterEach(() => { expect(errors, 'no JavaScript errors on the page').toEqual([]); errors.length = 0 })
+
+const card = (page: Page, company: string) => page.locator('article').filter({ hasText: company })
+
+test('dashboard shows real counts from the database', async ({ page }) => {
+  await page.goto('/#/dashboard')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Find clients')
+  const total = page.getByRole('link').filter({ hasText: 'Total potential clients' })
+  await expect(total).toContainText('4')
+  // only the budget a client stated; the number format follows the browser's locale
+  await expect(page.getByRole('link').filter({ hasText: 'Known potential project value' })).toContainText(/5,000/)
+  await total.click()
+  await expect(page).toHaveURL(/#\/clients/)
+})
+
+test('clients show which AI found them, and the filter works', async ({ page }) => {
+  await page.goto('/#/clients')
+  await expect(page.locator('article')).toHaveCount(4)
+  await expect(card(page, 'Alpha Games')).toContainText('Codex')
+  await expect(card(page, 'Beta Labs')).toContainText('Claude')
+  await page.getByLabel('Found by').selectOption('claude')
+  await expect(page.locator('article')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: /Found by Claude/ })).toBeVisible()  // removable chip
+  await page.getByRole('button', { name: /Found by Claude/ }).click()
+  await expect(page.locator('article')).toHaveCount(4)
+})
+
+test('client panel: prepare a message and mark as contacted', async ({ page }) => {
+  await page.goto('/#/clients')
+  await card(page, 'Alpha Games').getByRole('button', { name: 'View details' }).click()
+  const panel = page.locator('aside')
+  await expect(panel.getByRole('heading', { name: 'Alpha Games' })).toBeVisible()
+  await expect(panel.locator('blockquote')).toHaveText('“test fixture quote for Alpha Games”')
+  await panel.getByRole('button', { name: 'Prepare a message' }).click()
+  const draft = panel.getByLabel('Message draft')
+  await expect(draft).toHaveValue(/I saw your request/)
+  await expect(draft).toHaveValue(/Test Owner/)  // only facts from the Business Profile
+  await panel.getByRole('button', { name: /mark as contacted/ }).click()
+  await expect(panel.getByRole('combobox').first()).toHaveValue('CONTACTED')
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(card(page, 'Alpha Games')).toContainText('Contacted')
+})
+
+test('find clients: a search runs, finishes and links to its clients', async ({ page }) => {
+  await page.goto('/#/find')
+  await page.getByRole('button', { name: 'Start: Find Clients Now' }).click()
+  const latest = page.getByRole('region', { name: 'Searches' }).locator('div.rounded-xl').first()
+  await expect(latest).toContainText(/Found 1 new client/, { timeout: 30_000 })
+  await latest.getByRole('link', { name: 'See clients' }).click()
+  await expect(page.locator('article')).toHaveCount(1)
+  await expect(page.locator('article')).toContainText('TEST FIXTURE - not real')
+})
+
+test('repeating search can be saved and paused', async ({ page }) => {
+  await page.goto('/#/find')
+  await page.getByRole('button', { name: 'Mobile games' }).click()
+  await page.getByLabel('Repeat this search').selectOption('7')
+  await page.getByRole('button', { name: 'Start: Find Clients Now' }).click()
+  const saved = page.getByRole('region', { name: 'Repeating searches' })
+  await expect(saved).toContainText('Find Clients Now · Mobile games')
+  await expect(saved).toContainText('Every week')
+  await saved.getByRole('button', { name: 'Pause' }).click()
+  await expect(saved).toContainText('Paused')
+  await expect(saved.getByRole('button', { name: 'Resume' })).toBeVisible()
+})
+
+test('duplicate clients can be combined', async ({ page }) => {
+  await page.goto('/#/clients')
+  await expect(page.locator('article').filter({ hasText: 'Dupli Studio' })).toHaveCount(2)
+  await page.locator('article').filter({ hasText: 'second post by Dupli Studio' })
+    .getByRole('button', { name: 'View details' }).click()
+  const panel = page.locator('aside')
+  page.once('dialog', d => d.accept())
+  await panel.getByRole('button', { name: 'Same client: combine into this one' }).click()
+  await expect(panel.getByText('Possibly the same client')).toBeHidden()
+  await expect(panel.locator('blockquote')).toHaveCount(2)  // both entries' quotes are kept
+  await page.keyboard.press('Escape')
+  await expect(page.locator('article').filter({ hasText: 'Dupli Studio' })).toHaveCount(1)
+})
+
+test('backups: back up now', async ({ page }) => {
+  await page.goto('/#/profile')
+  await page.getByRole('button', { name: 'Back up now' }).click()
+  await expect(page.getByText('Backup saved.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Restore' }).first()).toBeVisible()
+})
+
+test('theme and advanced view are remembered', async ({ page }) => {
+  await page.goto('/#/dashboard')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
+  await page.getByRole('switch', { name: 'Advanced view' }).check()
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.getByText('Agent operations')).toBeVisible()
+  await page.getByRole('switch', { name: 'Advanced view' }).uncheck()
+  await expect(page.getByText('Agent operations')).toBeHidden()
+})
+
+test('every business page loads without errors', async ({ page }) => {
+  for (const p of ['dashboard', 'find', 'clients', 'sales', 'reports', 'profile']) {
+    await page.goto(`/#/${p}`)
+    await expect(page.getByRole('main')).not.toBeEmpty()
+  }
+})

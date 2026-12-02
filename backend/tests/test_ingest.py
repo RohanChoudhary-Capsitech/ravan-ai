@@ -9,6 +9,8 @@ from app.schemas import Opportunity, ResearchReport
 
 TODAY = date(2026, 12, 2)
 RESEARCH = Path(__file__).resolve().parents[2] / "docs" / "research" / "COMMUNITY_LEADS.json"
+# Real prospect data stays on the owner's PC (git-ignored), so a fresh clone skips the tests that read it.
+needs_research = pytest.mark.skipif(not RESEARCH.exists(), reason="docs/research/COMMUNITY_LEADS.json is private and not in git")
 
 
 def opp(**kw):
@@ -83,6 +85,7 @@ def test_cross_source_duplicate_is_candidate_not_merge(con):
     assert con.execute("SELECT COUNT(*) FROM leads").fetchone()[0] == 2
 
 
+@needs_research
 def test_legacy_global_standard_import(con):
     doc = json.loads(RESEARCH.read_text(encoding="utf-8"))
     rep = ingest.from_global_standard_v1(doc)

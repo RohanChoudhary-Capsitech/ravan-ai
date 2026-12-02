@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -200,3 +201,30 @@ class AntigravityProvider(ResearchProvider):
 
 
 PROVIDERS: dict[str, ResearchProvider] = {p.id: p for p in (ClaudeProvider(), CodexProvider(), AntigravityProvider())}
+
+
+class FixtureProvider(ResearchProvider):
+    """UI tests only. With RAVAN_FIXTURE_AGENT=1 it replaces EVERY real agent, so end-to-end tests can press
+    Start without running Claude, Codex or Antigravity. It returns one lead titled 'TEST FIXTURE - not real'."""
+    id, name = "fixture", "Test fixture agent (UI tests only)"
+
+    def executable(self):
+        return sys.executable
+
+    def check_availability(self) -> dict:
+        return {"id": self.id, "name": self.name, "executable": sys.executable, "installed": True,
+                "version": "test", "authenticated": True, "auth_detail": "test fixture"}
+
+    def get_capabilities(self):
+        return Capabilities(True, "yes", True, notes=["test fixture: never use outside UI tests"])
+
+    def build(self, prompt, run_dir, timeout_s):
+        script = Path(__file__).resolve().parents[1] / "tests" / "fake_agent.py"
+        return Invocation([sys.executable, str(script), "ok"], prompt, run_dir / "stdout.txt")
+
+    def parse(self, inv, stdout):
+        return json.loads(stdout), {}
+
+
+if os.environ.get("RAVAN_FIXTURE_AGENT") == "1":
+    PROVIDERS = {"fixture": FixtureProvider()}
