@@ -22,7 +22,7 @@
 | B-06 | Outreach Studio: draft (via agent) -> edit -> approve -> copy; manual "contacted" tracking. Never sends | High owner value; uses existing profile facts | M |
 | B-07 | Duplicate merge that re-parents evidence and notes (today "merge" only records the decision) | Data hygiene | S |
 | B-08 | Scheduled discovery via Windows Task Scheduler calling `POST /api/campaigns/{id}/run` | Scheduled mode; needs B-05 | S |
-| B-09 | Backup/restore: `sqlite3.backup()` snapshot + manifest, keep the last N (ClipCrop pattern) | Protect curated data | S |
+| ~~B-09~~ | **Done** (`backend/app/backup.py`, Business Profile > Backups). Not done: copying backups to another drive. Original note: Backup/restore: `sqlite3.backup()` snapshot + manifest, keep the last N (ClipCrop pattern) | Protect curated data | S |
 | B-10 | Optional free collectors (TED, UK FTS, Bluesky, Discourse JSON) after terms review, feeding the same ingest | Procurement carries agency-sized budgets | M |
 | B-11 | Vitest + Playwright smoke tests for the UI | Regression safety | M |
 | B-12 | Watchlist re-check schedule per lead (interval + escalation when intent strengthens) | Opportunity Radar follow-through | M |

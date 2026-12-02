@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from . import business, db, quotecheck, runner
+from . import backup, business, db, quotecheck, runner
 from .providers import PROVIDERS
 import csv
 import io
@@ -27,6 +27,10 @@ con = db.PerThread()
 async def lifespan(app):
     db.init(con)
     runner.recover_interrupted(con)
+    try:
+        backup.auto_daily()
+    except Exception as e:  # a failed backup must never stop the app from starting
+        print(f"daily backup skipped: {e}")
     yield
 
 
@@ -375,6 +379,24 @@ def list_searches(limit: int = 10):
             "sources_searched": union("sources_searched"), "sources_unavailable": union("access_limitations"),
         })
     return out
+
+
+@app.get("/api/backups")
+def list_backups():
+    return backup.list_all()
+
+
+@app.post("/api/backups", status_code=201)
+def make_backup():
+    return backup.create("manual")
+
+
+@app.post("/api/backups/{name}/restore")
+def restore_backup(name: str):
+    try:
+        return backup.restore(name, con)
+    except backup.RestoreError as e:
+        raise HTTPException(409 if "running" in str(e) else 404 if "unknown" in str(e) else 400, str(e))
 
 
 @app.get("/api/actions")

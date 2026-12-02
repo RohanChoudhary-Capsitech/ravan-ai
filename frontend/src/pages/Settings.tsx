@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { RotateCcw, Save, Upload } from 'lucide-react'
+import { DatabaseBackup, RotateCcw, Save, Upload } from 'lucide-react'
 import { api, type AppSettings, type Profile } from '../lib/api'
 import { Button, Card, ErrorNote, Field, useFetch } from '../components/ui'
 import { PageHeader } from '../App'
@@ -35,6 +35,7 @@ export default function SettingsPage({ settings, onSettings, importOnly }: { set
         <ProfileForm id="personal" title="You (personal projects)" />
         <ProfileForm id="agency" title="Your agency (team projects)" />
       </div>
+      <BackupCard />
     </div>
   </div>
 }
@@ -81,6 +82,39 @@ function ProfileForm({ id, title }: { id: 'personal' | 'agency'; title: string }
     {msg && <p className="mt-2 text-[12px] text-ok">{msg}</p>}<ErrorNote error={err} />
   </Card>
 }
+
+type Backup = { name: string; created_at: string | null; reason: string; size_bytes: number; counts: Record<string, number> | null }
+
+function BackupCard() {
+  const list = useFetch<Backup[]>('/api/backups')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  async function run(key: string, fn: () => Promise<string>) {
+    setBusy(key); setErr(null); setMsg(null)
+    try { setMsg(await fn()); list.reload() } catch (e) { setErr((e as Error).message) } finally { setBusy(null) }
+  }
+  const backupNow = () => run('new', async () => { await api.post('/api/backups'); return 'Backup saved.' })
+  const restore = (b: Backup) => {
+    if (!confirm(`Go back to the backup from ${when(b)}?
+
+Everything changed since then will be replaced. A backup of how things are right now is made first, so you can undo this.`)) return
+    run(b.name, async () => { await api.post(`/api/backups/${b.name}/restore`); return 'Restored. A backup of your data from just before the restore was saved, so you can undo it. Reload the page to see the restored data.' })
+  }
+  return <Card title="Backups" actions={<Button variant="primary" disabled={busy !== null} onClick={backupNow}><DatabaseBackup size={13} />{busy === 'new' ? 'Saving…' : 'Back up now'}</Button>}>
+    <p className="mb-3 text-[13px] text-muted">A copy of all your clients, notes and searches is saved automatically once a day when RAVAN starts, and before every restore. The newest 10 are kept, on this computer only (data/backups).</p>
+    <ErrorNote error={list.error ?? err} />
+    {msg && <p className="mb-2 text-[13px] text-ok">{msg}</p>}
+    {list.data?.length === 0 && <p className="text-[13px] text-muted">No backups yet.</p>}
+    <ul className="divide-y divide-line text-[13px]">{list.data?.map(b => <li key={b.name} className="flex flex-wrap items-center justify-between gap-2 py-2">
+      <div><div className="font-medium">{when(b)}</div>
+        <div className="text-[12px] text-muted">{REASON[b.reason] ?? b.reason}{b.counts && ` · ${b.counts.leads} clients, ${b.counts.notes} notes`} · {(b.size_bytes / 1024).toFixed(0)} KB</div></div>
+      <Button disabled={busy !== null} onClick={() => restore(b)}><RotateCcw size={13} />{busy === b.name ? 'Restoring…' : 'Restore'}</Button>
+    </li>)}</ul>
+  </Card>
+}
+const REASON: Record<string, string> = { manual: 'Made by you', 'daily automatic': 'Daily automatic', 'before restore': 'Saved before a restore' }
+const when = (b: Backup) => b.created_at ? new Date(b.created_at).toLocaleString() : b.name
 
 function ImportCard() {
   const [text, setText] = useState('')
