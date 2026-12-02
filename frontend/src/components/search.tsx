@@ -35,7 +35,7 @@ export function SearchCard({ s }: { s: Search }) {
     {running ? <Loader2 size={18} className="shrink-0 animate-spin text-accent" />
       : s.status === 'done' ? <CheckCircle2 size={18} className="shrink-0 text-ok" /> : <AlertTriangle size={18} className="shrink-0 text-warn" />}
     <div className="min-w-0 flex-1">
-      <div className="font-medium">{SEARCH_KIND[s.engine]?.title ?? 'Search'} <span className="text-[12px] font-normal text-muted">· {ago(s.created_at)}</span></div>
+      <div className="font-medium">{s.campaign ?? SEARCH_KIND[s.engine]?.title ?? 'Search'} <span className="text-[12px] font-normal text-muted">· {ago(s.created_at)}</span></div>
       <div className="text-[12px] text-muted">
         {running ? RESEARCH_STAGE[stage] ?? 'Working…'
           : s.status === 'done' ? `Found ${s.new_clients} new client${s.new_clients === 1 ? '' : 's'}`

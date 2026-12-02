@@ -69,16 +69,17 @@ def set_stage(con, tid, stage, message):
     log(con, tid, message)
 
 
-def create(con, req: TaskCreate, batch_id: str | None = None) -> dict:
+def create(con, req: TaskCreate, batch_id: str | None = None, campaign_id: int | None = None) -> dict:
     if req.provider not in PROVIDERS:
         raise ValueError(f"unknown provider '{req.provider}'")
     if not PROVIDERS[req.provider].executable():
         raise ValueError(f"provider '{req.provider}' is not installed")
     tid = time.strftime("T%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
     con.execute("""INSERT INTO tasks(id, objective, engine, provider, profile_scope, allowed_sources, freshness_days,
-                   timeout_s, status, created_at, batch_id, stage) VALUES (?,?,?,?,?,?,?,?, 'queued', ?, ?, 'queued')""",
+                   timeout_s, status, created_at, batch_id, stage, campaign_id)
+                   VALUES (?,?,?,?,?,?,?,?, 'queued', ?, ?, 'queued', ?)""",
                 (tid, req.objective, req.engine, req.provider, req.profile_scope, json.dumps(req.allowed_sources),
-                 req.freshness_days, req.timeout_s, db.now(), batch_id))
+                 req.freshness_days, req.timeout_s, db.now(), batch_id, campaign_id))
     db.audit(con, "task", tid, "created", req.model_dump())
     con.commit()
     _cancel[tid] = threading.Event()

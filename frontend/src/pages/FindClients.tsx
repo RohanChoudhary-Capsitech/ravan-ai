@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Compass, Crosshair, Play, Telescope } from 'lucide-react'
-import { api } from '../lib/api'
+import { Compass, Crosshair, Pause, Play, Repeat, Telescope, Trash2 } from 'lucide-react'
+import { api, type Campaign } from '../lib/api'
 import { PRESETS, SEARCH_KIND } from '../lib/terms'
-import { ErrorNote } from '../components/ui'
+import { Button, ErrorNote, ago, useFetch } from '../components/ui'
 import { SearchCard, useSearches } from '../components/search'
 import { PageHeader } from '../App'
 
@@ -16,12 +16,20 @@ export default function FindClients({ engine: initial }: { engine?: string }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const searches = useSearches(3)
+  const saved = useFetch<Campaign[]>('/api/campaigns')
+  const [repeat, setRepeat] = useState(0)
   useEffect(() => { if ((initial as Engine) in SEARCH_KIND) setEngine(initial as Engine) }, [initial])
   useEffect(() => { const p = PRESETS.find(x => x.id === preset); if (p) setObjective(p.objective[engine]) }, [engine, preset])
 
   async function start() {
     setBusy(true); setErr(null)
-    try { await api.post('/api/searches', { engine, objective }); searches.reload() }
+    try {
+      if (repeat) {
+        const name = `${SEARCH_KIND[engine].title} · ${PRESETS.find(p => p.id === preset)?.label ?? 'Custom'}`
+        await api.post('/api/campaigns', { name, engine, objective, every_days: repeat, run_now: true }); saved.reload()
+      } else await api.post('/api/searches', { engine, objective })
+      searches.reload()
+    }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
 
@@ -56,12 +64,24 @@ export default function FindClients({ engine: initial }: { engine?: string }) {
 
       <section>
         <h2 className="mb-2 text-[13px] font-semibold text-muted">3. Start</h2>
+        <div className="flex flex-wrap items-center gap-3">
         <button onClick={start} disabled={busy || objective.trim().length < 3}
           className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-[15px] font-semibold text-white shadow-lg shadow-primary/30 hover:brightness-110 disabled:opacity-50">
           <Play size={17} />{busy ? 'Starting…' : `Start: ${SEARCH_KIND[engine].title}`}</button>
+        <label className="flex items-center gap-2 text-[13px]"><Repeat size={15} className="text-muted" />
+          <select aria-label="Repeat this search" value={repeat} onChange={e => setRepeat(Number(e.target.value))}>
+            {REPEAT.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        </div>
         <p className="mt-2 max-w-2xl text-[12px] text-muted">Every available AI researcher works on this at the same time, because they find different things. Your search description and business profile are sent to those AI services; your client list stays on this computer.</p>
         <div className="mt-2"><ErrorNote error={err} /></div>
       </section>
+
+      {!!saved.data?.length && <section aria-label="Repeating searches" className="flex flex-col gap-2">
+        <h2 className="text-[13px] font-semibold text-muted">Repeating searches</h2>
+        <ErrorNote error={saved.error} />
+        {saved.data.map(c => <SavedRow key={c.id} c={c} onChange={() => { saved.reload(); searches.reload() }} />)}
+        <p className="text-[11px] text-muted">Repeating searches run while RAVAN is open. If RAVAN was closed when one was due, it runs once, about a minute after you open RAVAN again.</p>
+      </section>}
 
       <section aria-label="Searches" className="flex flex-col gap-3">
         <h2 className="text-[13px] font-semibold text-muted">Your recent searches</h2>
@@ -70,6 +90,30 @@ export default function FindClients({ engine: initial }: { engine?: string }) {
         <div className="flex flex-col gap-2">{searches.data?.map(s => <SearchCard key={s.id} s={s} />)}</div>
         {searches.data?.some(s => s.status === 'running') && <p className="text-[11px] text-muted">A careful search takes 2–10 minutes. You can leave this page; results are saved automatically.</p>}
       </section>
+    </div>
+  </div>
+}
+
+const REPEAT: [number, string][] = [[0, 'Just once'], [1, 'Repeat every day'], [7, 'Repeat every week']]
+const every = (d: number) => d === 1 ? 'Every day' : d === 7 ? 'Every week' : d ? `Every ${d} days` : 'Only when you press Run'
+
+function SavedRow({ c, onChange }: { c: Campaign; onChange: () => void }) {
+  const [err, setErr] = useState<string | null>(null)
+  const act = async (fn: () => Promise<unknown>) => { setErr(null); try { await fn(); onChange() } catch (e) { setErr((e as Error).message) } }
+  const next = c.next_run_at && new Date(c.next_run_at)
+  return <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-line bg-surface px-4 py-3">
+    <Repeat size={17} className={`shrink-0 ${c.enabled ? 'text-accent' : 'text-muted'}`} />
+    <div className="min-w-0 flex-1">
+      <div className="font-medium">{c.name}</div>
+      <div className="text-[12px] text-muted">{c.enabled ? every(c.every_days) : 'Paused'}
+        {c.running ? ' · running now' : c.last_run_at ? ` · last run ${ago(c.last_run_at)}` : ''}
+        {c.enabled && !c.running && next && ` · next ${next <= new Date() ? 'within a few minutes' : next.toLocaleString()}`}</div>
+      {err && <div className="text-[12px] text-bad">{err}</div>}
+    </div>
+    <div className="flex gap-2">
+      <Button disabled={c.running} onClick={() => act(() => api.post(`/api/campaigns/${c.id}/run`))}><Play size={13} />Run now</Button>
+      <Button onClick={() => act(() => api.patch(`/api/campaigns/${c.id}`, { enabled: !c.enabled }))}>{c.enabled ? <><Pause size={13} />Pause</> : <><Play size={13} />Resume</>}</Button>
+      <Button aria-label={`Delete ${c.name}`} onClick={() => confirm(`Stop repeating "${c.name}"? Clients it already found are kept.`) && act(() => api.del(`/api/campaigns/${c.id}`))}><Trash2 size={13} /></Button>
     </div>
   </div>
 }

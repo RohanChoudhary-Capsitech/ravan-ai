@@ -1,5 +1,6 @@
 """RAVAN AI local API. Binds to loopback only (see scripts/start.ps1)."""
 import asyncio
+import os
 import json
 import time
 from contextlib import asynccontextmanager
@@ -12,13 +13,13 @@ from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from . import backup, business, db, quotecheck, runner
+from . import backup, business, campaigns, db, quotecheck, runner
 from .providers import PROVIDERS
 import csv
 import io
 import uuid
 
-from .schemas import LeadPatch, NoteCreate, Profile, SearchCreate, Settings, TaskCreate
+from .schemas import CampaignCreate, CampaignPatch, LeadPatch, NoteCreate, Profile, SearchCreate, Settings, TaskCreate
 
 con = db.PerThread()
 
@@ -31,7 +32,10 @@ async def lifespan(app):
         backup.auto_daily()
     except Exception as e:  # a failed backup must never stop the app from starting
         print(f"daily backup skipped: {e}")
+    stop = campaigns.start_scheduler(con, _team_search) if os.environ.get("RAVAN_SCHEDULER") != "0" else None
     yield
+    if stop:
+        stop.set()
 
 
 app = FastAPI(title="RAVAN AI", version="0.1.0", lifespan=lifespan)
@@ -336,24 +340,79 @@ def _research_team(requested: list[str] | None) -> list[str]:
     return [i for i in ids if i in requested] if requested else ids
 
 
-@app.post("/api/searches", status_code=201)
-def start_search(req: SearchCreate):
-    team = _research_team(req.providers)
+def _team_search(c, objective, engine, allowed_sources, freshness_days, campaign_id=None, providers=None):
+    team = _research_team(providers)
     if not team:
         raise HTTPException(503, "Research is temporarily unavailable: no research agent is installed and ready.")
-    mode = business.setting(con, "work_mode", "both")
+    mode = business.setting(c, "work_mode", "both")
     scope = {"personal": "personal", "agency": "agency"}.get(mode, "combined")
     batch = "S" + time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
-    tasks = [runner.create(con, TaskCreate(objective=req.objective, engine=req.engine, provider=p, profile_scope=scope,
-                                           allowed_sources=req.allowed_sources, freshness_days=req.freshness_days),
-                           batch_id=batch) for p in team]
+    tasks = [runner.create(c, TaskCreate(objective=objective, engine=engine, provider=p, profile_scope=scope,
+                                         allowed_sources=allowed_sources, freshness_days=freshness_days),
+                           batch_id=batch, campaign_id=campaign_id) for p in team]
     return {"batch_id": batch, "tasks": tasks}
+
+
+@app.post("/api/searches", status_code=201)
+def start_search(req: SearchCreate):
+    return _team_search(con, req.objective, req.engine, req.allowed_sources, req.freshness_days, providers=req.providers)
+
+
+# ---- Saved searches (campaigns) ----
+def _campaign(cid: int) -> dict:
+    return _404(next((c for c in campaigns.list_all(con) if c["id"] == cid), None))
+
+
+@app.get("/api/campaigns")
+def list_campaigns():
+    return campaigns.list_all(con)
+
+
+@app.post("/api/campaigns", status_code=201)
+def create_campaign(req: CampaignCreate):
+    cid = con.execute("INSERT INTO campaigns(name, engine, objective, allowed_sources, freshness_days, every_days, "
+                      "created_at) VALUES (?,?,?,?,?,?,?)",
+                      (req.name, req.engine, req.objective, json.dumps(req.allowed_sources), req.freshness_days,
+                       req.every_days, db.now())).lastrowid
+    db.audit(con, "campaign", cid, "created", req.model_dump())
+    con.commit()
+    if req.run_now:
+        campaigns.run(con, _campaign(cid), _team_search)
+    return _campaign(cid)
+
+
+@app.patch("/api/campaigns/{cid}")
+def patch_campaign(cid: int, p: CampaignPatch):
+    _campaign(cid)
+    changes = p.model_dump(exclude_none=True)
+    for k, v in changes.items():  # keys come from the pydantic model, never from the request text
+        con.execute(f"UPDATE campaigns SET {k}=? WHERE id=?", (int(v) if isinstance(v, bool) else v, cid))
+    db.audit(con, "campaign", cid, "updated", changes)
+    con.commit()
+    return _campaign(cid)
+
+
+@app.delete("/api/campaigns/{cid}", status_code=204)
+def delete_campaign(cid: int):
+    _campaign(cid)  # past searches and their clients are kept; only the saved search goes
+    con.execute("DELETE FROM campaigns WHERE id=?", (cid,))
+    db.audit(con, "campaign", cid, "deleted")
+    con.commit()
+
+
+@app.post("/api/campaigns/{cid}/run", status_code=201)
+def run_campaign(cid: int):
+    c = _campaign(cid)
+    if c["running"]:
+        raise HTTPException(409, "This saved search is already running.")
+    return campaigns.run(con, c, _team_search)
 
 
 @app.get("/api/searches")
 def list_searches(limit: int = 10):
     """Tasks grouped into searches (a team search = one batch; older single tasks = their own search)."""
     rows = db.rows(con.execute("SELECT * FROM tasks WHERE engine != 'import' ORDER BY created_at DESC LIMIT 200"))
+    names = {r[0]: r[1] for r in con.execute("SELECT id, name FROM campaigns")}
     groups: dict[str, list] = {}
     for t in rows:
         groups.setdefault(t["batch_id"] or t["id"], []).append(t)
@@ -365,7 +424,7 @@ def list_searches(limit: int = 10):
         def union(k):
             return sorted({x for t in ok for x in (t["stats"].get(k) or [])})
         out.append({
-            "id": key, "objective": ts[0]["objective"], "engine": ts[0]["engine"], "created_at": ts[-1]["created_at"],
+            "id": key, "objective": ts[0]["objective"], "campaign": names.get(ts[0]["campaign_id"]), "engine": ts[0]["engine"], "created_at": ts[-1]["created_at"],
             "status": "running" if active else "done" if ok else "failed",
             "researchers": [{"task_id": t["id"], "provider": t["provider"], "status": t["status"], "stage": t["stage"],
                              "found": t["stats"].get("inserted"), "already_known": t["stats"].get("updated"),

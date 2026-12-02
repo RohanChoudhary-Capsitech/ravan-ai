@@ -17,7 +17,7 @@
 - Card dragging on the Sales Progress board was not exercised in the browser (it would have changed real records); the move API is tested.
 
 ## Product
-- Not built yet: Pipeline board, Outreach Studio, Knowledge Base, campaigns, scheduling, watchlist re-checks, independent verification, benchmark mode (backlog B-02 to B-13).
+- Not built yet: Pipeline board, Outreach Studio, Knowledge Base, watchlist re-checks, independent verification, benchmark mode (backlog B-02 to B-13).
 - Duplicate "merge" records the decision but does not re-parent evidence (B-07).
 - Running tasks die if the server stops. They are marked `interrupted` and can be retried, but not resumed mid-run (the CLIs' own session resume is not wired in).
 - Scoring weights are a first guess. They need calibration from the Phase 5 pilot.
@@ -26,3 +26,5 @@
 ## Sources
 - Reddit is unreachable by Claude's WebFetch; tendersontime.com returned 403; some RFP PDFs cannot be extracted. These show up per run as access limitations.
 - LinkedIn, Discord and X are manual or public-search only, by policy.
+
+- Repeating searches run only while RAVAN is open. A search that came due while it was closed runs once, about a minute after RAVAN starts. Each run uses the agents' subscription quota like a manual search.

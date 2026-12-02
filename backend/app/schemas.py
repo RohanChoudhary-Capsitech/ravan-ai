@@ -168,6 +168,23 @@ class SearchCreate(BaseModel):
     providers: list[str] | None = None   # None = every available agent with confirmed web research
 
 
+class CampaignCreate(BaseModel):
+    """A saved search. every_days: 0 = run only on request, 1 = daily, 7 = weekly (any 1-30)."""
+    name: str = Field(min_length=1, max_length=120)
+    objective: str = Field(min_length=3, max_length=4000)
+    engine: Literal["client_hunter", "lead_generator", "opportunity_radar"] = "client_hunter"
+    allowed_sources: list[str] = []
+    freshness_days: int = Field(60, ge=1, le=730)
+    every_days: int = Field(0, ge=0, le=30)
+    run_now: bool = False
+
+
+class CampaignPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=120)
+    every_days: int | None = Field(None, ge=0, le=30)
+    enabled: bool | None = None
+
+
 class Settings(BaseModel):
     work_mode: Literal["personal", "agency", "both"] = "both"
     onboarded: bool = False

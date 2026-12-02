@@ -132,6 +132,18 @@ CREATE TABLE IF NOT EXISTS audit (
   action TEXT NOT NULL,
   detail TEXT NOT NULL DEFAULT '{}'
 );
+CREATE TABLE IF NOT EXISTS campaigns (  -- saved searches, optionally repeated (campaigns.py)
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  engine TEXT NOT NULL,
+  objective TEXT NOT NULL,
+  allowed_sources TEXT NOT NULL DEFAULT '[]',
+  freshness_days INTEGER NOT NULL DEFAULT 60,
+  every_days INTEGER NOT NULL DEFAULT 0,   -- 0 = only when the owner presses Run
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT,
+  created_at TEXT NOT NULL
+);
 """
 
 JSON_COLS = {"allowed_sources", "stats", "contact_channels", "red_flags", "missing_info",
@@ -157,6 +169,7 @@ MIGRATIONS = [  # additive only; existing rows are kept
     ("tasks", "batch_id", "TEXT"),
     ("leads", "follow_up_on", "TEXT"),
     ("leads", "outreach_draft", "TEXT"),
+    ("tasks", "campaign_id", "INTEGER"),
     ("evidence", "check_status", "TEXT"),  # match | partial | not_found | cannot_check (quotecheck.py)
     ("evidence", "check_detail", "TEXT"),
     ("evidence", "checked_at", "TEXT"),

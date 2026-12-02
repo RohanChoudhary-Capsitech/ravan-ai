@@ -36,8 +36,12 @@ export interface Researcher {
   excluded: number | null; duration_s: number | null; started_at: string | null; problem: string | null; web_searches?: number
 }
 export interface Search {
-  id: string; objective: string; engine: string; created_at: string; status: 'running' | 'done' | 'failed'
+  id: string; objective: string; engine: string; created_at: string; status: 'running' | 'done' | 'failed'; campaign: string | null
   researchers: Researcher[]; new_clients: number; sources_searched: string[]; sources_unavailable: string[]
+}
+export interface Campaign {
+  id: number; name: string; engine: string; objective: string; every_days: number; enabled: boolean
+  last_run_at: string | null; next_run_at: string | null; running: boolean; last_search_id: string | null
 }
 export interface Action { kind: 'deadline' | 'contact' | 'follow_up' | 'update' | 'research'; lead_id: number; title: string; company: string | null; why: string; priority: string }
 export interface AppSettings { work_mode: 'personal' | 'agency' | 'both'; onboarded: boolean }
@@ -55,11 +59,12 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
     try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail) } catch { /* keep status */ }
     throw new Error(msg)
   }
-  return r.json()
+  return (r.status === 204 ? null : r.json()) as T
 }
 export const api = {
   get: <T,>(u: string) => req<T>('GET', u),
   post: <T,>(u: string, b?: unknown) => req<T>('POST', u, b ?? {}),
   put: <T,>(u: string, b: unknown) => req<T>('PUT', u, b),
   patch: <T,>(u: string, b: unknown) => req<T>('PATCH', u, b),
+  del: (u: string) => req<null>('DELETE', u),
 }
