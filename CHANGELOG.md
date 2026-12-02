@@ -2,6 +2,7 @@
 
 ## Unreleased
 ### Added
+- Quote checker (B-03a): after every search RAVAN opens each source page itself (no AI) and checks the agent's quote is really there: found / similar words / NOT found / could not check. Shown on the client panel (with a re-check button) and as a warning on client cards when a quote is not found. Public http(s) hosts only (private, loopback and link-local addresses refused, every redirect re-checked), 15 s timeout, 3 MB limit, non-ASCII URLs encoded; 403/401/429, PDFs, login/JavaScript-only pages and legacy summary imports are reported as "could not check", never as failures. `POST /api/leads/{id}/check-quotes`, `POST /api/evidence/check`. First run on the 25 stored quotes: 17 found word for word, 0 not found, 8 could not be checked.
 - "Found by" label on every client card and detail panel (Claude / Codex / Antigravity / Imported; several labels when more than one agent found the lead) and a "Found by" filter on Clients.
 
 ## 0.2.0 — 2026-12-02 — Business View

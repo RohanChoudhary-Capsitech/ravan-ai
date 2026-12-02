@@ -1,3 +1,4 @@
+export type QuoteCheck = 'match' | 'partial' | 'not_found' | 'cannot_check'
 export type Level = 'high' | 'medium' | 'low' | 'none' | 'unknown'
 export interface Lead {
   id: number; canonical_url: string; opportunity_type: string; title: string; company: string | null; buyer: string | null
@@ -8,9 +9,10 @@ export interface Lead {
   signal_explanation: string | null; alternative_explanations: string | null; contact_channels: string[]
   red_flags: string[]; missing_info: string[]; next_action: string | null; score: number | null
   score_breakdown: Record<string, unknown>; score_override: number | null; override_reason: string | null
-  agents: string[]; last_verified: string | null; is_mock: number; created_at: string; updated_at: string
+  agents: string[]; quote_checks?: string | null; last_verified: string | null; is_mock: number; created_at: string; updated_at: string
   priority: 'high' | 'medium' | 'low' | 'closed'; follow_up_on: string | null; outreach_draft: string | null
-  evidence?: { id: number; source_url: string; quote: string; paid_evidence: string | null; provider: string; task_id: string; captured_at: string }[]
+  evidence?: { id: number; source_url: string; quote: string; paid_evidence: string | null; provider: string; task_id: string; captured_at: string
+    check_status: QuoteCheck | null; check_detail: string | null; checked_at: string | null }[]
   notes?: { id: number; ts: string; text: string }[]
   duplicates?: { id: number; lead_id: number; other_lead_id: number; other_title: string; reason: string }[]
   history?: { id: number; ts: string; action: string; detail: Record<string, unknown> }[]

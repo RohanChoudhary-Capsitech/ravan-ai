@@ -15,7 +15,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from . import db, ingest
+from . import db, ingest, quotecheck
 from .providers import PROVIDERS
 from .schemas import Profile, ResearchReport, TaskCreate
 
@@ -194,6 +194,10 @@ def _execute(con, tid: str):
     log(con, tid, f"ingested: {stats['inserted']} new, {stats['updated']} already known, "
                   f"{stats['rejected_by_agent']} rejected by agent, {len(report.access_limitations)} access limitations")
     _finish(con, tid, "succeeded", None, stats)
+    try:  # after the task is marked done, so a slow site never holds up the results
+        log(con, tid, f"quote check: {quotecheck.check_evidence(con, task_id=tid)}")
+    except Exception as e:  # the check is advisory; never fail a finished task over it
+        log(con, tid, f"quote check skipped: {type(e).__name__}: {e}", "error")
 
 
 def _tail_progress(con, tid, provider, path: Path, pos: int) -> int:

@@ -45,6 +45,14 @@ export const RESEARCHER: Record<string, string> = {
 // Short names for "Found by" labels on clients
 export const AGENT_SHORT: Record<string, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', manual: 'Imported' }
 
+// Result of RAVAN opening the source page itself and looking for the AI's quote (backend quotecheck.py)
+export const QUOTE: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'muted'; help: string }> = {
+  match: { label: 'Quote found on the page', tone: 'ok', help: 'RAVAN opened the original page and found these exact words.' },
+  partial: { label: 'Similar words found', tone: 'warn', help: 'Most of the words are on the page, but not exactly as quoted. The AI may have paraphrased. Read the source.' },
+  not_found: { label: 'Quote NOT found on the page', tone: 'bad', help: 'The page loaded but these words are not on it. The AI may have made it up, or the post was edited. Check before acting.' },
+  cannot_check: { label: 'Could not check automatically', tone: 'muted', help: 'The site blocks automatic reading, needs a login, or is a PDF. Open the source yourself.' },
+}
+
 export const SEARCH_KIND: Record<string, { title: string; desc: string }> = {
   client_hunter: { title: 'Find Clients Now', desc: 'Find businesses and people publicly asking for a developer or studio right now.' },
   lead_generator: { title: 'Find Potential Customers', desc: 'Find businesses that fit your ideal client, even if they have not asked yet.' },

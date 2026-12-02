@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from . import business, db, runner
+from . import business, db, quotecheck, runner
 from .providers import PROVIDERS
 import csv
 import io
@@ -200,7 +200,8 @@ def list_leads(type: str | None = None, fulfillment: str | None = None, verifica
         args += [f"%{q}%"] * 5
     if not include_mock:
         where.append("is_mock=0")
-    sql = "SELECT * FROM leads" + (" WHERE " + " AND ".join(where) if where else "")
+    sql = ("SELECT *, (SELECT group_concat(DISTINCT check_status) FROM evidence e WHERE e.lead_id=leads.id) "
+           "AS quote_checks FROM leads") + (" WHERE " + " AND ".join(where) if where else "")
     sql += f" ORDER BY {LEAD_SORTS.get(sort, LEAD_SORTS['score'])} LIMIT ?"
     leads = _with_priority(db.rows(con.execute(sql, (*args, limit))))
     if priority:  # computed in Python because hard gates live in score_breakdown JSON
@@ -221,6 +222,19 @@ def get_lead(lid: int):
                                           (str(lid),)))
     lead["priority"] = business.priority(lead)
     return lead
+
+
+@app.post("/api/leads/{lid}/check-quotes")
+def check_quotes(lid: int):
+    _404(con.execute("SELECT 1 FROM leads WHERE id=?", (lid,)).fetchone())
+    return quotecheck.check_evidence(con, lead_id=lid)
+
+
+@app.post("/api/evidence/check")
+def check_all_quotes(only_unchecked: bool = True):
+    """Check every stored quote (runs in the request; a few seconds per source page)."""
+    ids = [r[0] for r in con.execute("SELECT id FROM evidence" + (" WHERE check_status IS NULL" if only_unchecked else ""))]
+    return quotecheck.check_evidence(con, ev_ids=ids)
 
 
 @app.get("/api/leads/{lid}/draft")

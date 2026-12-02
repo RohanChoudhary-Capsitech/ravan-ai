@@ -18,7 +18,7 @@ Global Lead Report Standard v1.0 (`COMMUNITY_LEADS.json`) is mapped by `ingest.f
 | `tasks` | Research assignments: objective, engine, provider, sources, freshness, timeout, status, pid, timestamps, failure_reason, run_dir, stats (queries, sources, access limitations, usage). |
 | `task_events` | Real progress events, also streamed over SSE. |
 | `leads` | One row per canonical URL. These dimensions are independent: `opportunity_type`, `fulfillment`, `verification_status`, `opportunity_state`, `sales_stage`. Score plus an optional override with a reason. `is_mock` keeps test data out of every default view. |
-| `evidence` | Every quote from every agent and task. Never overwritten. Unique on (lead, url, quote). |
+| `evidence` | Every quote from every agent and task. Never overwritten. Unique on (lead, url, quote). Quote-check result in `check_status` (match / partial / not_found / cannot_check), `check_detail`, `checked_at`. |
 | `duplicate_candidates` | Possible cross-source duplicates for manual review. |
 | `rejections` | Items agents looked at and excluded, with the reason. |
 | `notes`, `audit` | Owner notes; an append-only history of creations and changes. |

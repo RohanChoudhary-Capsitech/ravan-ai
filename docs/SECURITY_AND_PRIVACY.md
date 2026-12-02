@@ -24,3 +24,6 @@ A research task sends **the objective, the selected profile facts, and the sourc
 - Database backup and restore (B-09).
 - Redacting secrets from stored stdout/stderr. Today the CLIs do not print tokens; revisit if a provider starts to.
 - Per-source allow-lists enforced in code. Today they are enforced in the prompt only, and an agent could ignore them. The run's `sources_searched` makes this visible.
+
+## Quote checker (outbound requests)
+RAVAN itself (not only the agents) now makes HTTP requests: after a search it fetches each lead's source URL once to confirm the quote. It sends only a GET with a generic RAVAN user agent, no cookies and no profile data. Only public http(s) hosts are fetched; loopback, private, link-local and other non-global addresses are refused, and every redirect is re-validated. Limits: 15 s timeout, 3 MB, 5 redirects. Known gap: the hostname is resolved again when connecting (DNS-rebinding window), acceptable for a loopback-only single-user tool.

@@ -157,6 +157,9 @@ MIGRATIONS = [  # additive only; existing rows are kept
     ("tasks", "batch_id", "TEXT"),
     ("leads", "follow_up_on", "TEXT"),
     ("leads", "outreach_draft", "TEXT"),
+    ("evidence", "check_status", "TEXT"),  # match | partial | not_found | cannot_check (quotecheck.py)
+    ("evidence", "check_detail", "TEXT"),
+    ("evidence", "checked_at", "TEXT"),
 ]
 
 

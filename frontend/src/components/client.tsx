@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Archive, CalendarClock, Check, ChevronDown, Copy, ExternalLink, Eye, Info, Mail, MapPin, Star, Wallet, X } from 'lucide-react'
 import { api, type Lead } from '../lib/api'
-import { AGENT_SHORT, CHECK, FIT, PRIORITY, STAGE, TYPE } from '../lib/terms'
+import { AGENT_SHORT, CHECK, FIT, PRIORITY, QUOTE, STAGE, TYPE } from '../lib/terms'
 import { Badge, Button, ErrorNote, ago, useFetch } from './ui'
 
 export const why = (l: Lead) => l.qualification_reason || l.signal_explanation || 'No reason recorded.'
@@ -33,6 +33,7 @@ export function ClientCard({ l, onOpen }: { l: Lead; onOpen: () => void }) {
         <div className="flex flex-wrap items-center gap-2"><PriorityDot p={l.priority} /><Badge tone="accent">{TYPE[l.opportunity_type]?.short}</Badge><FoundBy agents={l.agents} /></div>
         <h3 className="mt-2 text-[15px] leading-snug font-semibold">{clientName(l)}</h3>
         <p className="mt-0.5 line-clamp-2 text-[13px] text-text/90">{l.title}</p>
+        {l.quote_checks?.includes('not_found') && <p className="mt-1.5 text-[12px] font-medium text-bad" title={QUOTE.not_found.help}>⚠ {QUOTE.not_found.label} — check the source first</p>}
       </div>
     </div>
     <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12px]">
@@ -72,6 +73,11 @@ export function ClientDrawer({ id, onClose, onChange }: { id: number; onClose: (
   async function patch(body: object) {
     setErr(null)
     try { lead.setData(await api.patch<Lead>(`/api/leads/${id}`, body)); onChange?.() } catch (e) { setErr((e as Error).message) }
+  }
+  const [checking, setChecking] = useState(false)
+  async function checkQuotes() {
+    setChecking(true); setErr(null)
+    try { await api.post(`/api/leads/${id}/check-quotes`, {}); lead.reload(); onChange?.() } catch (e) { setErr((e as Error).message) } finally { setChecking(false) }
   }
   async function prepare() {
     try { setDraft((await api.get<{ text: string }>(`/api/leads/${id}/draft`)).text) } catch (e) { setErr((e as Error).message) }
@@ -126,7 +132,14 @@ export function ClientDrawer({ id, onClose, onChange }: { id: number; onClose: (
           </Section>
 
           {l.evidence?.[0] && <Section title="What the original post says">
-            <blockquote className="rounded-lg border-l-2 border-primary bg-raised px-3 py-2 italic">“{l.evidence[0].quote}”</blockquote>
+            {l.evidence.map(e => <div key={e.id} className="mb-2">
+              <blockquote className="rounded-lg border-l-2 border-primary bg-raised px-3 py-2 italic">“{e.quote}”</blockquote>
+              <div className="mt-1 flex items-center gap-1.5 text-[12px]">
+                {e.check_status ? <><Badge tone={QUOTE[e.check_status].tone}>{QUOTE[e.check_status].label}</Badge><Tip text={`${QUOTE[e.check_status].help} (${e.check_detail})`} /></>
+                  : <span className="text-muted">Not checked yet</span>}
+              </div>
+            </div>)}
+            <Button className="mt-1" disabled={checking} onClick={checkQuotes}>{checking ? 'Opening the source page…' : 'Check the quote on the source page'}</Button>
           </Section>}
 
           <Section title="Contact this client">
