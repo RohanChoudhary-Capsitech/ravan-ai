@@ -1,5 +1,5 @@
 # Product requirements — RAVAN AI
-**Research, Anticipation, Verification, Acquisition & Networking.** *Beyond leads. Ahead of demand.*
+**Research-driven Autonomous Venture Analysis Network.** *Beyond leads. Ahead of demand.*
 
 A personal, local-first business-development OS. It helps one owner (a software and game developer who can also field an agency team) find active client requirements, matching prospects, and early demand signals, using AI agents the owner already pays for.
 

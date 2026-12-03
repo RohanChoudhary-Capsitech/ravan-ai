@@ -28,3 +28,52 @@ def test_env_variable_wins(tmp_path, monkeypatch):
     exe.write_text("")
     monkeypatch.setenv("RAVAN_CLAUDE_EXE", str(exe))
     assert providers.ClaudeProvider().executable() == str(exe)
+
+
+def test_each_tool_signs_in_with_its_own_command(tmp_path, monkeypatch):
+    exe = str(tmp_path / "x.exe")
+    for p in providers.PROVIDERS.values():
+        monkeypatch.setattr(p, "executable", lambda: exe)
+    assert providers.PROVIDERS["claude"].login_argv() == [exe, "auth", "login"]
+    assert providers.PROVIDERS["codex"].login_argv() == [exe, "login"]
+    assert providers.PROVIDERS["antigravity"].login_argv() == [exe]  # agy signs in on its first interactive run
+
+
+def test_sign_in_endpoint_opens_the_tools_own_login(monkeypatch):
+    from app import main
+    from fastapi.testclient import TestClient
+    started = []
+    monkeypatch.setattr(main.subprocess, "Popen", lambda argv, **kw: started.append(argv))
+    monkeypatch.setattr(main.sys, "platform", "win32")
+    monkeypatch.setattr(main.subprocess, "CREATE_NEW_CONSOLE", 16, raising=False)
+    monkeypatch.setattr(providers.PROVIDERS["codex"], "executable", lambda: r"C:\tools\codex.exe")
+    with TestClient(main.app) as c:
+        r = c.post("/api/agents/codex/login", json={"confirm": True})
+        assert r.status_code == 200 and r.json()["command"] == "codex login"
+        assert started == [[r"C:\tools\codex.exe", "login"]]
+        # a plain form post from another website can't trigger it, and unknown tools are refused
+        assert c.post("/api/agents/codex/login", data={"confirm": "true"}).status_code == 422
+        assert c.post("/api/agents/nope/login", json={"confirm": True}).status_code == 404
+    assert len(started) == 1
+
+
+def test_ravan_login_runs_only_signed_out_tools(monkeypatch, capfd):
+    import importlib.util
+    import sys
+    spec = importlib.util.spec_from_file_location("check_agents", providers.Path(__file__).resolve().parents[2] / "scripts" / "check_agents.py")
+    ca = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ca)
+    monkeypatch.setattr(ca, "report", lambda: None)
+
+    class Tool:
+        def __init__(self, name):
+            self.name = name
+
+        def login_argv(self):
+            return [sys.executable, "-c", f"print('sign-in ran for {self.name}')"]
+
+    ca.login([(Tool("A"), {"installed": True, "authenticated": False}),
+              (Tool("B"), {"installed": True, "authenticated": True}),
+              (Tool("C"), {"installed": False, "authenticated": None})], ask=False)
+    out = capfd.readouterr().out
+    assert "sign-in ran for A" in out and "for B" not in out and "for C" not in out

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DatabaseBackup, RotateCcw, Save, Upload } from 'lucide-react'
-import { api, type AppSettings, type Profile } from '../lib/api'
+import { api, type Agent, type AppSettings, type Profile } from '../lib/api'
 import { Button, Card, ErrorNote, Field, useFetch } from '../components/ui'
 import { PageHeader } from '../App'
 import { AGENT_SHORT } from '../lib/terms'
@@ -42,6 +42,7 @@ export default function SettingsPage({ settings, onSettings, importOnly }: { set
 }
 
 function WorkMode({ settings, onSettings }: { settings: AppSettings; onSettings: (s: AppSettings) => void }) {
+  const agents = useFetch<Agent[]>('/api/agents')
   const save = async (s: AppSettings) => onSettings(await api.put<AppSettings>('/api/settings', s))
   return <Card title="What kind of work you take on" actions={<Button variant="ghost" onClick={() => save({ ...settings, onboarded: false })}><RotateCcw size={13} />Run setup again</Button>}>
     <div role="radiogroup" className="flex flex-wrap gap-2">
@@ -56,11 +57,14 @@ function WorkMode({ settings, onSettings }: { settings: AppSettings; onSettings:
     <fieldset className="mt-4 text-[13px]">
       <legend className="font-medium">AI researchers RAVAN may use</legend>
       <p className="text-[12px] text-muted">Untick one to pause it, for example to keep a personal subscription free. Paused researchers never start, not even for repeating searches or second opinions.</p>
-      <div className="mt-2 flex flex-wrap gap-4">{Object.entries(AGENT_SHORT).filter(([k]) => ['claude', 'codex', 'antigravity'].includes(k)).map(([k, label]) => {
+      <ul className="mt-2 flex flex-col gap-2">{Object.entries(AGENT_SHORT).filter(([k]) => ['claude', 'codex', 'antigravity'].includes(k)).map(([k, label]) => {
         const paused = settings.paused_agents ?? []
-        return <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={!paused.includes(k)}
-          onChange={e => save({ ...settings, paused_agents: e.target.checked ? paused.filter(x => x !== k) : [...paused, k] })} />Use {label}</label>
-      })}</div>
+        return <li key={k} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <label className="flex w-40 items-center gap-2"><input type="checkbox" checked={!paused.includes(k)}
+            onChange={e => save({ ...settings, paused_agents: e.target.checked ? paused.filter(x => x !== k) : [...paused, k] })} />Use {label}</label>
+          <SignInState loaded={!!agents.data} agent={agents.data?.find(a => a.id === k)} label={label} onDone={() => agents.reload()} />
+        </li>
+      })}</ul>
     </fieldset>
   </Card>
 }
@@ -152,4 +156,25 @@ function ImportCard() {
       {res && <p className="text-[13px] text-ok">{res}</p>}<ErrorNote error={err} />
     </div>
   </Card>
+}
+
+// Sign-in uses the tool's OWN login (it opens the provider's page); RAVAN never sees a password or token.
+function SignInState({ loaded, agent, label, onDone }: { loaded: boolean; agent?: Agent; label: string; onDone: () => void }) {
+  const [msg, setMsg] = useState<string | null>(null)
+  if (!loaded) return <span className="text-[12px] text-muted">Checking…</span>
+  if (!agent?.installed) return <span className="text-[12px] text-muted">Not installed on this computer</span>
+  if (agent.authenticated) return <span className="text-[12px] text-ok">Signed in</span>
+  const start = async () => {
+    try {
+      const r = await api.post<{ command: string }>(`/api/agents/${agent.id}/login`, { confirm: true })
+      setMsg(`A window opened running "${r.command}". Finish signing in in your browser, then press Check again.`)
+    } catch (e) { setMsg((e as Error).message) }
+  }
+  const check = async () => { await api.get(`/api/agents?refresh=true`); setMsg(null); onDone() }
+  return <span className="flex flex-wrap items-center gap-2 text-[12px]">
+    <span className={agent.authenticated === false ? 'text-warn' : 'text-muted'}>
+      {agent.authenticated === false ? 'Not signed in' : "RAVAN can't check its sign-in"}</span>
+    <Button onClick={start} aria-label={`Sign in to ${label}`}>Sign in</Button>
+    {msg && <><span className="text-muted">{msg}</span><Button variant="ghost" onClick={check}>Check again</Button></>}
+  </span>
 }

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { BarChart3, Bot, Briefcase, FileInput, FlaskConical, History, KanbanSquare, LayoutDashboard, ListChecks, Moon, Search, Sun, Table2, Users, Wrench } from 'lucide-react'
+import { BarChart3, Bot, Briefcase, FileInput, FlaskConical, Gauge, History, KanbanSquare, LayoutDashboard, ListChecks, Moon, Search, Sun, Table2, Users, Wrench } from 'lucide-react'
 import Dashboard from './pages/Dashboard'
 import FindClients from './pages/FindClients'
 import Clients from './pages/Clients'
 import SearchHistory from './pages/SearchHistory'
+import Usage from './pages/Usage'
 import SalesProgress from './pages/SalesProgress'
 import Reports from './pages/Reports'
 import Onboarding from './pages/Onboarding'
@@ -20,6 +21,7 @@ const BUSINESS = [
   { id: 'clients', label: 'Clients', icon: Users },
   { id: 'sales', label: 'Sales Progress', icon: KanbanSquare },
   { id: 'reports', label: 'Reports', icon: BarChart3 },
+  { id: 'usage', label: 'AI Usage', icon: Gauge },
   { id: 'profile', label: 'Business Profile', icon: Briefcase },
 ] as const
 const ADVANCED = [
@@ -104,6 +106,7 @@ export default function App() {
         {route.page === 'clients' && <Clients leadId={route.arg ? Number(route.arg) : undefined} query={route.query} />}
         {route.page === 'sales' && <SalesProgress />}
         {route.page === 'reports' && <Reports />}
+        {route.page === 'usage' && <Usage />}
         {route.page === 'profile' && <SettingsPage settings={settings} onSettings={setSettings} />}
         {route.page === 'tasks' && <Research engine={null} taskId={route.arg} />}
         {route.page === 'custom' && <Research engine={(route.arg as 'client_hunter') ?? 'client_hunter'} />}

@@ -22,7 +22,8 @@ After that, in any new terminal:
 |---|---|
 | `ravan` | start RAVAN and open it in the browser |
 | `ravan update` | get the latest version from GitHub, then start |
-| `ravan agents` | show which AI researchers are installed |
+| `ravan agents` | show which AI researchers are installed and signed in |
+| `ravan login` | sign in to any AI researcher that is signed out (opens its own sign-in page) |
 | `ravan stop` | stop RAVAN (or press Ctrl+C in its window, or close that window) |
 | `ravan uninstall` | remove RAVAN (asks first; offers to keep a copy of your data) |
 | `ravan help` | list the commands |

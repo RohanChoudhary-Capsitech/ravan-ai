@@ -102,6 +102,13 @@ class ResearchProvider:
     def _auth(self, exe) -> tuple[bool | None, str]:
         return None, "no documented non-interactive auth check"
 
+    def login_argv(self) -> list[str] | None:
+        """The tool's OWN sign-in command. RAVAN only starts it in a window the owner uses; it never sees credentials."""
+        exe = self.executable()
+        return [exe, *self.login_args] if exe else None
+
+    login_args: tuple[str, ...] = ()
+
     def get_capabilities(self) -> Capabilities:
         raise NotImplementedError
 
@@ -130,6 +137,7 @@ def _write_schema(run_dir: Path) -> Path:
 
 class ClaudeProvider(ResearchProvider):
     id, name, env_var = "claude", "Anthropic Claude Code", "RAVAN_CLAUDE_EXE"
+    login_args = ("auth", "login")
     candidates = [HOME / ".local/bin/claude.exe", HOME / ".local/bin/claude"]
 
     def _auth(self, exe):
@@ -163,6 +171,7 @@ class ClaudeProvider(ResearchProvider):
 
 class CodexProvider(ResearchProvider):
     id, name, env_var = "codex", "OpenAI Codex", "RAVAN_CODEX_EXE"
+    login_args = ("login",)
     # The .sandbox-bin copy lacks codex-code-mode-host.exe, so its web tool cannot start (Phase 0 finding).
     candidates = [HOME / ".codex/.sandbox-bin/codex.exe"]
 
@@ -253,6 +262,9 @@ class FixtureProvider(ResearchProvider):
 
     def executable(self):
         return sys.executable
+
+    def login_argv(self):
+        return None  # nothing to sign in to
 
     def check_availability(self) -> dict:
         return {"id": self.id, "name": self.name, "executable": sys.executable, "installed": True,

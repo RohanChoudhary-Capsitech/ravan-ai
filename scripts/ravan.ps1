@@ -2,8 +2,9 @@
 #   ravan init      first-time setup on this computer, then start RAVAN
 #   ravan           start RAVAN and open it in the browser (same as: ravan start)
 #   ravan update    download the latest version from GitHub, then start
-#   ravan agents    show which AI researchers are installed
-#   ravan stop      stop RAVAN (the window it runs in closes)
+#   ravan agents    show which AI researchers are installed and signed in
+#   ravan login     start the tool's own sign-in for any researcher that is signed out
+#   ravan stop     stop RAVAN (the window it runs in closes)
 #   ravan uninstall remove RAVAN from this computer (asks first; can keep a copy of your data)
 #   ravan help
 param([string]$Command = 'start', [Parameter(ValueFromRemainingArguments)][string[]]$Rest)
@@ -77,7 +78,10 @@ function Uninstall-Ravan {
   Start-Process cmd -ArgumentList '/c', "timeout /t 3 /nobreak >nul & rmdir /s /q `"$root`"" -WindowStyle Hidden
   Write-Host "RAVAN AI is being removed from $root. Goodbye!" -ForegroundColor Green
 }
-function Show-Agents { & "$root\.venv\Scripts\python.exe" "$PSScriptRoot\check_agents.py" }
+function Show-Agents([switch]$Login) {
+  $py = "$root\.venv\Scripts\python.exe"
+  if ($Login) { & $py "$PSScriptRoot\check_agents.py" --login } else { & $py "$PSScriptRoot\check_agents.py" }
+}
 
 switch ($Command.ToLower()) {
   { $_ -in 'init', 'initiate', 'install', 'setup' } {
@@ -93,9 +97,10 @@ switch ($Command.ToLower()) {
     if (($userPath -split ';') -notcontains $root) {
       [Environment]::SetEnvironmentVariable('Path', (($userPath.TrimEnd(';'), $root) -join ';').TrimStart(';'), 'User')
       Write-Host "  Added $root to your PATH. In a NEW terminal you can type 'ravan' from any folder."
+      Write-Host "  This window can't see it yet: here, type .\ravan (for example .\ravan stop)." -ForegroundColor Yellow
     } else { Write-Host "  [ok] 'ravan' works from any folder (in a new terminal)" }
-    Write-Host "`n[4/4] AI researchers" -ForegroundColor Cyan
-    Show-Agents
+    Write-Host "`n[4/4] AI researchers (installed and signed in?)" -ForegroundColor Cyan
+    Show-Agents -Login
     Write-Host "`nSetup finished. Moving from another computer? See docs\SETUP_WINDOWS.md, 'Bring your data'.`n" -ForegroundColor Green
     & powershell -NoProfile -ExecutionPolicy Bypass -File $start -Open @Rest
   }
@@ -111,6 +116,7 @@ switch ($Command.ToLower()) {
     & powershell -NoProfile -ExecutionPolicy Bypass -File $start -Open @Rest
   }
   'agents' { Show-Agents }
+  { $_ -in 'login', 'signin' } { Show-Agents -Login }
   'stop' { Stop-Ravan }
   { $_ -in 'uninstall', 'remove' } { Uninstall-Ravan }
   default {
@@ -118,8 +124,9 @@ switch ($Command.ToLower()) {
 ravan init      first-time setup on this computer, then start RAVAN
 ravan           start RAVAN and open it in your browser
 ravan update    get the latest version from GitHub, then start
-ravan agents    show which AI researchers are installed
-ravan stop      stop RAVAN (or press Ctrl+C in its window, or close that window)
+ravan agents    show which AI researchers are installed and signed in
+ravan login     sign in to an AI researcher that is signed out (opens its own sign-in page)
+ravan stop     stop RAVAN (or press Ctrl+C in its window, or close that window)
 ravan uninstall remove RAVAN from this computer (asks first; can keep a copy of your data)
 Options for start/init/update/stop: -Port 8780 (another port), -Rebuild (rebuild the page)
 '@

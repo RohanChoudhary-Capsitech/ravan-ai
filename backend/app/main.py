@@ -1,5 +1,7 @@
 """RAVAN AI local API. Binds to loopback only (see scripts/start.ps1)."""
 import asyncio
+import subprocess
+import sys
 import os
 import re
 import json
@@ -14,7 +16,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from . import backup, business, campaign_report, campaigns, db, ingest, merge, quotecheck, runner, verify
+from . import backup, business, campaign_report, campaigns, db, ingest, merge, quotecheck, runner, usage, verify
 from .providers import PROVIDERS
 import csv
 import io
@@ -61,6 +63,21 @@ def health():
 
 # ---- Agents ----
 _agent_cache: dict = {"t": 0, "v": None}
+
+
+@app.post("/api/agents/{pid}/login")
+def agent_login(pid: str, confirm: bool = Body(..., embed=True)):
+    """Open the tool's OWN sign-in (e.g. `codex login`) in a new window on this computer. The owner signs in on the
+    provider's page; RAVAN never sees a password or token. The JSON body keeps other websites from triggering it."""
+    p = PROVIDERS.get(pid)
+    argv = p.login_argv() if p and confirm else None
+    if not argv:
+        raise HTTPException(404, "That AI researcher is not installed on this computer.")
+    if sys.platform != "win32":
+        raise HTTPException(400, f"Run this in a terminal: {' '.join(argv)}")
+    subprocess.Popen(argv, creationflags=subprocess.CREATE_NEW_CONSOLE)
+    _agent_cache["t"] = 0  # re-check sign-in status on the next look
+    return {"started": True, "command": f"{Path(argv[0]).stem} {' '.join(argv[1:])}".strip()}
 
 
 @app.get("/api/agents")
@@ -568,6 +585,12 @@ def recommended_actions():
 @app.get("/api/report")
 def get_report(days: int = Query(7, ge=1, le=365)):
     return business.report(con, days)
+
+
+@app.get("/api/usage")
+def get_usage(days: int = Query(7, ge=0, le=365)):
+    """Per-AI usage from RAVAN's own records; days=0 means all time."""
+    return usage.summary(con, days)
 
 
 @app.get("/api/report/clients.csv")

@@ -28,4 +28,4 @@
 | B-12 | Watchlist re-check schedule per lead (interval + escalation when intent strengthens) | Opportunity Radar follow-through | M |
 | B-13 | Knowledge Base (portfolio, case studies, pricing) as structured profile extensions | Better fit judgements and outreach | S |
 | B-14 | Stream Claude progress (`--output-format stream-json`) to show searches live | Today Claude reports only at the end | S |
-| B-15 | Usage dashboard per provider (duration, turns, API-equivalent cost, quota errors) | Usage limits are the real constraint | S |
+| ~~B-15~~ | **Done** (AI Usage page, `backend/app/usage.py`): per researcher searches, finished / stopped by usage limit / other problems, time, steps, API-equivalent price, tokens, daily chart, "probably at its limit now". It cannot see the plan's remaining quota | | |

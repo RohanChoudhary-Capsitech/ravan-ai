@@ -109,7 +109,7 @@ test('theme and advanced view are remembered', async ({ page }) => {
 })
 
 test('every business page loads without errors', async ({ page }) => {
-  for (const p of ['dashboard', 'find', 'searches', 'clients', 'sales', 'reports', 'profile']) {
+  for (const p of ['dashboard', 'find', 'searches', 'clients', 'sales', 'reports', 'usage', 'profile']) {
     await page.goto(`/#/${p}`)
     await expect(page.getByRole('main')).not.toBeEmpty()
   }
@@ -166,4 +166,20 @@ test('search history lists every search, grouped by day', async ({ page }) => {
   const total = (await page.request.get('/api/searches?limit=1000').then(r => r.json())).length
   expect(total).toBeGreaterThan(0)
   await expect(page.getByRole('main').locator('section > div')).toHaveCount(total)  // one card per search, none cut off
+})
+
+test('AI usage shows each researcher with its outcomes', async ({ page }) => {
+  await page.goto('/#/usage')
+  await expect(page.getByRole('heading', { name: 'AI Usage' })).toBeVisible()
+  const card = page.getByRole('region', { name: /usage$/ }).first()  // the fixture agent ran the earlier searches
+  await expect(card.getByText('Finished', { exact: true }).first()).toBeVisible()
+  await expect(card.getByRole('img', { name: /searches per day/ })).toBeVisible()
+  await page.getByLabel('Period').selectOption('0')
+  await expect(card).toBeVisible()
+})
+
+test('business profile shows each researcher sign-in state', async ({ page }) => {
+  await page.goto('/#/profile')
+  const row = page.getByRole('listitem').filter({ hasText: 'Use Codex' })
+  await expect(row).toContainText('Not installed on this computer')  // the UI tests run with only the fixture agent
 })

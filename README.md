@@ -1,5 +1,5 @@
 # RAVAN AI
-**Research, Anticipation, Verification, Acquisition & Networking**
+**Research-driven Autonomous Venture Analysis Network**
 *Beyond leads. Ahead of demand.*
 
 A local-first personal business-development OS. It sends research tasks to the AI agents you already use (Claude Code, OpenAI Codex, Google Antigravity), validates what they return against a strict evidence contract, deduplicates and scores it, and gives you one place to review, shortlist and track opportunities. It never contacts anyone on your behalf.
@@ -43,14 +43,20 @@ RAVAN uses the AI tools you already have. You need at least one, signed in once:
 | Claude Code | `irm https://claude.ai/install.ps1 \| iex` | run `claude` once |
 | Antigravity | Antigravity installer | run `agy` once (not used for searches yet) |
 
-Then run `ravan agents` to see which ones RAVAN found and where.
+Then run `ravan agents` to see which ones RAVAN found and whether they are signed in.
+
+**Signing in through RAVAN:** `ravan init` and `ravan login` offer to start each signed-out tool's own sign-in
+(`codex login`, `claude auth login`), which opens the provider's sign-in page in your browser. In the app, use
+**Business Profile → AI researchers RAVAN may use → Sign in**. You type your password only on the provider's own
+page; RAVAN never sees it or stores any token.
 
 ### Everyday commands
 | Command | What it does |
 |---|---|
 | `ravan` | start RAVAN and open it in the browser (or double-click **`Start RAVAN.cmd`**) |
 | `ravan update` | get the latest version from GitHub, show what's new, then start |
-| `ravan agents` | show which AI researchers are installed |
+| `ravan agents` | show which AI researchers are installed and signed in |
+| `ravan login` | sign in to any AI researcher that is signed out (its own sign-in page) |
 | `ravan stop` | stop RAVAN |
 | `ravan uninstall` | remove RAVAN from this computer (asks first, offers to keep a copy of your data) |
 | `ravan help` | list the commands |
