@@ -5,6 +5,11 @@
 A local-first personal business-development OS. It sends research tasks to the AI agents you already use (Claude Code, OpenAI Codex, Google Antigravity), validates what they return against a strict evidence contract, deduplicates and scores it, and gives you one place to review, shortlist and track opportunities. It never contacts anyone on your behalf.
 
 ## Quick start (Windows)
+In PowerShell (installs Git, Python and Node.js if missing, after asking; downloads RAVAN; starts it):
+```powershell
+irm https://raw.githubusercontent.com/RohanChoudhary-Capsitech/ravan-ai/main/scripts/install.ps1 | iex
+```
+Or, with Git already installed:
 ```powershell
 git clone https://github.com/RohanChoudhary-Capsitech/ravan-ai.git "D:\RAVAN AI"
 cd "D:\RAVAN AI"

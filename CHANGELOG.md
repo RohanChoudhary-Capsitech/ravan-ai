@@ -9,6 +9,8 @@
 - Find Clients > "Only search these websites": limit a search (or a repeating search) to websites such as itch.io or reddit.com/r/gameDevClassifieds. Results from other websites are rejected, not saved.
 - Business Profile > "AI researchers RAVAN may use": pause Claude, Codex or Antigravity; a paused researcher never starts.
 - "Add from a link" picks up email addresses in the pasted post as contact details.
+- Finding the AI tools on a new computer: tools installed while RAVAN is running are found without a restart, and the Codex app is found again after an update moves it.
+- One-line install: `irm …/scripts/install.ps1 | iex` installs Git if missing, downloads RAVAN and runs `ravan init`.
 - `ravan` command: `ravan init` sets up a new computer (installs Python and Node.js if missing, after asking), adds `ravan` to your PATH and starts RAVAN; `ravan update` pulls the latest version; `ravan agents` lists the AI researchers found.
 - Search History page in the sidebar: every search so far, grouped by day.
 - `Start RAVAN.cmd`: double-click to start. The start script now checks for Python and Node.js, installs new packages after a `git pull`, rebuilds the page when it changed, and can open the browser (`-Open`) or use another port (`-Port`). docs/SETUP_WINDOWS.md explains setting up another computer and moving your data with a backup.

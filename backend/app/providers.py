@@ -11,12 +11,51 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .schemas import REPORT_JSON_SCHEMA
 
 HOME = Path.home()
+
+
+def _registry_paths() -> list[str]:
+    """The PATH Windows gives NEW programs: a CLI installed after RAVAN started is listed here, not in os.environ."""
+    if sys.platform != "win32":
+        return []
+    import winreg
+    out = []
+    for root, key in ((winreg.HKEY_CURRENT_USER, "Environment"),
+                      (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                out.append(os.path.expandvars(winreg.QueryValueEx(k, "Path")[0]))
+        except OSError:
+            pass
+    return out
+
+
+def _which(name: str) -> str | None:
+    return shutil.which(name, path=os.pathsep.join([os.environ.get("PATH", ""), *_registry_paths()]))
+
+
+_appx_cache: dict[str, tuple[float, str | None]] = {}
+
+
+def _store_app_exe(package: str, rel: str) -> str | None:
+    """Exe inside a Microsoft Store app (WindowsApps can't be listed, but the package can be asked for its folder).
+    Cached for a minute: it starts PowerShell."""
+    if sys.platform != "win32":
+        return None
+    hit = _appx_cache.get(package)
+    if hit and time.monotonic() - hit[0] < 60:
+        return hit[1]
+    code, out = _run(["powershell", "-NoProfile", "-Command", f"(Get-AppxPackage -Name {package}).InstallLocation"], 15)
+    exe = Path(out.strip().splitlines()[0]) / rel if code == 0 and out.strip() else None
+    found = str(exe) if exe and exe.is_file() else None
+    _appx_cache[package] = (time.monotonic(), found)
+    return found
 
 
 @dataclass
@@ -45,7 +84,7 @@ class ResearchProvider:
         override = os.environ.get(self.env_var)
         if override and Path(override).is_file():
             return override
-        found = shutil.which(self.id)
+        found = _which(self.id)
         if found:
             return found
         return next((str(p) for p in self.candidates if p.is_file()), None)
@@ -139,7 +178,9 @@ class CodexProvider(ResearchProvider):
                 return m.group(1)
         except OSError:
             pass
-        return shutil.which("codex") or next((str(p) for p in self.candidates if p.is_file()), None)
+        # config.toml missing or pointing at an old version after an app update: ask Windows where the app is now
+        return (_store_app_exe("OpenAI.Codex", r"app\resources\codex.exe") or _which("codex")
+                or next((str(p) for p in self.candidates if p.is_file()), None))
 
     def _auth(self, exe):
         code, out = _run([exe, "login", "status"])

@@ -1,6 +1,14 @@
 # Setup on Windows (new computer)
 
-**Short version:** install Git, then in a terminal:
+**Shortest version:** open PowerShell and paste this one line. It installs Git, Python and Node.js if they are
+missing (it asks before each), downloads RAVAN to `D:\RAVAN AI` (or `%USERPROFILE%\RAVAN AI` when there is no D:
+drive) and starts it:
+```powershell
+irm https://raw.githubusercontent.com/RohanChoudhary-Capsitech/ravan-ai/main/scripts/install.ps1 | iex
+```
+To choose the folder, first run `$env:RAVAN_DIR = 'E:\Apps\RAVAN AI'`.
+
+**Short version:** if Git is already installed:
 ```powershell
 git clone https://github.com/RohanChoudhary-Capsitech/ravan-ai.git "D:\RAVAN AI"
 cd "D:\RAVAN AI"
@@ -40,8 +48,16 @@ RAVAN uses the AI tools you already pay for. Install at least one and sign in on
 | Claude Code | `irm https://claude.ai/install.ps1 \| iex` | run `claude` once and sign in; check with `claude auth status` |
 | Antigravity | the Antigravity installer (`agy`) | run `agy` once and sign in (not used for searches yet, see AGENT_CONNECTIVITY_REPORT.md) |
 
-RAVAN finds them on PATH or in their usual folders. For another location set `RAVAN_CODEX_EXE`,
-`RAVAN_CLAUDE_EXE` or `RAVAN_AGY_EXE` to the full path of the `.exe`.
+How RAVAN finds them, in this order:
+1. `RAVAN_CLAUDE_EXE`, `RAVAN_CODEX_EXE` or `RAVAN_AGY_EXE`, if you set one to the full path of the `.exe`.
+2. Codex only: the path the Codex desktop app saves in `%USERPROFILE%\.codex\config.toml`; if that is missing or
+   out of date after an app update, Windows is asked where the Codex app is installed now.
+3. Your PATH, including tools installed while RAVAN was already running (npm and winget installs land here).
+4. The usual install folders: `%USERPROFILE%\.local\bin\claude.exe` (Claude's own installer) and
+   `%USERPROFILE%\.gemini\bin\agy.exe` (Antigravity).
+
+Run `ravan agents` to see what was found and where. Signing in is separate: RAVAN uses each tool's own login, so a
+tool that is found but not signed in fails its searches until you sign in (step 2's check commands show this).
 
 ## 3. Get RAVAN
 ```powershell
