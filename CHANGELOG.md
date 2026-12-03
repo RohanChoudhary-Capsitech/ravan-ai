@@ -21,6 +21,8 @@
 - `Start RAVAN.cmd`: double-click to start. The start script now checks for Python and Node.js, installs new packages after a `git pull`, rebuilds the page when it changed, and can open the browser (`-Open`) or use another port (`-Port`). docs/SETUP_WINDOWS.md explains setting up another computer and moving your data with a backup.
 - Every search now looks for public LinkedIn posts through web search (site:linkedin.com/posts …). Login-walled posts are never opened; their links are listed under sources that could not be read.
 ### Changed
+- Antigravity now double-checks clients instead of searching (a search takes it about 10 minutes). It is picked first for second checks and only searches when no other researcher is ready.
+- Antigravity's sign-in is now checked (with `agy usage`): Business Profile shows "Signed in" and the quota left instead of "RAVAN can't check its sign-in".
 - Antigravity: RAVAN now reads agy 1.5.x print output (the answer is in "response"). LinkedIn's HTTP 999 block counts as "the site blocks automatic reading".
 - Saving settings only changes the settings that were sent.
 ### Fixed

@@ -31,7 +31,7 @@ export interface Task {
 export interface Agent {
   id: string; name: string; executable: string | null; installed: boolean; version: string | null
   authenticated: boolean | null; auth_detail: string | null
-  capabilities: { non_interactive: boolean; web_research: string; structured_output: boolean; cancellable: boolean; notes: string[] }
+  capabilities: { non_interactive: boolean; web_research: string; structured_output: boolean; cancellable: boolean; checks_only?: boolean; notes: string[] }
   last_task: { id: string; status: string; finished_at: string; failure_reason: string | null } | null
 }
 export interface Researcher {

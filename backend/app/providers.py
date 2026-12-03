@@ -71,6 +71,7 @@ class Capabilities:
     web_research: str        # "yes" | "no" | "unverified"
     structured_output: bool
     cancellable: bool = True
+    checks_only: bool = False  # too slow for searches: only re-checks clients others found (unless it is the only one)
     notes: list[str] = field(default_factory=list)
 
 
@@ -228,8 +229,19 @@ class AntigravityProvider(ResearchProvider):
     id, name, env_var = "antigravity", "Google Antigravity (agy)", "RAVAN_AGY_EXE"
     candidates = [HOME / ".gemini/bin/agy.exe", HOME / ".gemini/bin/agy"]
 
+    def _auth(self, exe):
+        # `agy usage` reads the signed-in account's quota, so it only works when signed in
+        code, out = _run([exe, "usage"])
+        left = re.findall(r"(Weekly|Five Hour) Limit Remaining\s+(\d+%)", out)
+        if code == 0 and left:
+            return True, "Google account; " + ", ".join(f"{n.lower()} limit {p} left" for n, p in left)
+        if code != 0 or re.search(r"sign.?in|log.?in|auth", out, re.I):
+            return False, out.strip()[:200] or f"agy usage failed (exit {code})"
+        return None, out.strip()[:200]
+
     def get_capabilities(self):
-        return Capabilities(True, "yes", True, notes=[
+        return Capabilities(True, "yes", True, checks_only=True, notes=[
+            "Used for second checks, not searches: a search takes about 10 minutes",
             "agy 1.5.23 (2026-12-03): a real client search returned a valid report with real source pages and quotes "
             "(about 10 minutes); Google redirect links, if any, are resolved by RAVAN",
             "Tool actions needing approval are soft-denied in headless mode"])

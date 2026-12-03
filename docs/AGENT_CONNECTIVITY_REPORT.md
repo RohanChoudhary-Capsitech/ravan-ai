@@ -6,7 +6,7 @@ Date: 2026-12-02 · Machine: Windows 11 Pro · Every result below was run on thi
 |---|---|---|---|
 | Installed | Yes, `~\.local\bin\claude.exe` (not on PATH) | Yes, `~\.codex\.sandbox-bin\codex.exe` (bundled with the Codex desktop app; not on PATH) | Yes, `~\.gemini\bin\agy.exe` (not on PATH) |
 | Version | 2.1.329 | codex-cli 0.153.4 | 1.5.5 |
-| Auth | Logged in, claude.ai OAuth, **Pro** plan (`claude auth status`) | Logged in using ChatGPT (`codex login status`) | Cached Google sign-in (no documented status command; worked for `agy models`) |
+| Auth | Logged in, claude.ai OAuth, **Pro** plan (`claude auth status`) | Logged in using ChatGPT (`codex login status`) | Google sign-in; RAVAN checks it with `agy usage` (shows the account's weekly and 5-hour quota left) |
 | Non-interactive mode | `claude -p` | `codex exec` | `agy -p` |
 | Structured output | `--json-schema` -> `structured_output` ✅ verified | `--output-schema` + `-o` (documented; not yet exercised end to end) | `--json-schema` (accepted; run timed out before output) |
 | Live web research | WebSearch + WebFetch ✅ verified | `--search` (native web_search tool), documented | **Not documented for headless mode**; unverified |
@@ -62,7 +62,7 @@ Prompt (identical for all three): *"Find recent genuine paid game development op
   produced a valid report at 591 s but was still exiting at RAVAN's 600 s limit, so its result was thrown away.
 - Fixes in RAVAN: a complete report already printed when the time limit hits is kept; `--print-timeout` is set
   45 s below RAVAN's limit; Google `grounding-api-redirect` links are resolved to the real page before saving.
-- Antigravity now joins team searches (web research: yes). It is the slowest researcher (about 10 minutes).
+- Antigravity is the slowest researcher (about 10 minutes a search), so it is RAVAN's **checker**: it is picked first for "Ask another AI to double-check" and only joins searches when no other researcher is installed and unpaused.
 - `--mode auto` was "not available" for one account and on by default for another (Google AI Pro); the successful
   runs did not need it.
 

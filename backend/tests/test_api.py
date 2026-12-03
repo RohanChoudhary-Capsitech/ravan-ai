@@ -217,3 +217,20 @@ def test_google_redirect_links_are_resolved(monkeypatch):
     link = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQabc"
     assert quotecheck.is_redirect_link(link) and not quotecheck.is_redirect_link(real)
     assert quotecheck.final_url(link) == real
+
+
+def test_antigravity_checks_instead_of_searching(client, monkeypatch):
+    """Antigravity is too slow for searches: it is left out of them and picked first for second checks."""
+    team = ["claude", "codex", "antigravity"]
+    monkeypatch.setattr(main, "_research_team", lambda requested=None: [p for p in team if not requested or p in requested])
+    made = []
+    monkeypatch.setattr(main.runner, "create", lambda c, req, **kw: made.append(req.provider) or {"id": req.provider})
+    client.post("/api/searches", json={"objective": "find clients"})
+    assert made == ["claude", "codex"]
+    team[:] = ["antigravity"]  # when it is the only researcher it still searches
+    made.clear(); client.post("/api/searches", json={"objective": "find clients"})
+    assert made == ["antigravity"]
+    team[:] = ["claude", "codex", "antigravity"]
+    lid = client.get("/api/leads").json()[0]["id"]
+    made.clear(); client.post(f"/api/leads/{lid}/reverify")
+    assert made == ["antigravity"]

@@ -314,7 +314,8 @@ def reverify(lid: int, provider: str | None = Body(None, embed=True)):
     if con.execute("SELECT 1 FROM tasks WHERE engine='verification' AND target_lead_id=? AND status IN "
                    "('queued','running')", (lid,)).fetchone():
         raise HTTPException(409, "A second check of this client is already running.")
-    who = verify.pick_verifier(lead["agents"], _research_team(None), provider)
+    team = sorted(_research_team(None), key=lambda p: not PROVIDERS[p].get_capabilities().checks_only)  # checkers first
+    who = verify.pick_verifier(lead["agents"], team, provider)
     if not who:
         raise HTTPException(409, "No other AI researcher is available: every ready researcher already found this "
                                  "client, so a second opinion would not be independent.")
@@ -448,6 +449,8 @@ def _research_team(requested: list[str] | None) -> list[str]:
 def _team_search(c, objective, engine, allowed_sources, freshness_days, campaign_id=None, providers=None,
                  playbook=None):
     team = _research_team(providers)
+    if not providers:  # slow checkers only search when nobody else can
+        team = [p for p in team if not PROVIDERS[p].get_capabilities().checks_only] or team
     if not team:
         raise HTTPException(503, "Research is temporarily unavailable: no research agent is installed and ready.")
     mode = business.setting(c, "work_mode", "both")

@@ -77,3 +77,13 @@ def test_ravan_login_runs_only_signed_out_tools(monkeypatch, capfd):
               (Tool("C"), {"installed": False, "authenticated": None})], ask=False)
     out = capfd.readouterr().out
     assert "sign-in ran for A" in out and "for B" not in out and "for C" not in out
+
+
+def test_antigravity_sign_in_is_read_from_its_usage_command(monkeypatch):
+    from app import providers as P
+    agy = P.AntigravityProvider()
+    ok = "Gemini Models\tWeekly Limit Remaining\t86%\tx\nGemini Models\tFive Hour Limit Remaining\t84%\ty\n"
+    monkeypatch.setattr(P, "_run", lambda argv, timeout=30: (0, ok))
+    assert agy._auth("agy") == (True, "Google account; weekly limit 86% left, five hour limit 84% left")
+    monkeypatch.setattr(P, "_run", lambda argv, timeout=30: (1, "Please sign in first"))
+    assert agy._auth("agy")[0] is False

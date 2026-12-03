@@ -63,6 +63,7 @@ function WorkMode({ settings, onSettings }: { settings: AppSettings; onSettings:
           <label className="flex w-40 items-center gap-2"><input type="checkbox" checked={!paused.includes(k)}
             onChange={e => save({ ...settings, paused_agents: e.target.checked ? paused.filter(x => x !== k) : [...paused, k] })} />Use {label}</label>
           <SignInState loaded={!!agents.data} agent={agents.data?.find(a => a.id === k)} label={label} onDone={() => agents.reload()} />
+          {agents.data?.find(a => a.id === k)?.capabilities.checks_only && <span className="basis-full pl-6 text-[12px] text-muted">Double-checks clients the others found (a search takes it about 10 minutes, so it only searches when no other researcher is ready).</span>}
         </li>
       })}</ul>
     </fieldset>
