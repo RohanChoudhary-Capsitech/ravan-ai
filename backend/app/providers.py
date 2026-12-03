@@ -229,15 +229,15 @@ class AntigravityProvider(ResearchProvider):
     candidates = [HOME / ".gemini/bin/agy.exe", HOME / ".gemini/bin/agy"]
 
     def get_capabilities(self):
-        return Capabilities(True, "unverified", True, notes=[
-            "agy 1.5.22: web search works in print mode but returns Google redirect links, not the source page; "
-            "opening pages is blocked by its sandbox, so quotes cannot be confirmed",
+        return Capabilities(True, "yes", True, notes=[
+            "agy 1.5.23 (2026-12-03): a real client search returned a valid report with real source pages and quotes "
+            "(about 10 minutes); Google redirect links, if any, are resolved by RAVAN",
             "Tool actions needing approval are soft-denied in headless mode"])
 
     def build(self, prompt, run_dir, timeout_s):
         schema = _write_schema(run_dir)
         argv = [self.executable(), "-p", prompt, "--output-format", "json", "--json-schema", str(schema),
-                "--print-timeout", f"{timeout_s}s"]
+                "--print-timeout", f"{max(60, timeout_s - 45)}s"]  # finish before RAVAN's own limit
         return Invocation(argv, None, run_dir / "stdout.txt")
 
     def parse(self, inv, stdout):

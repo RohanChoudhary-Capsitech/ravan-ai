@@ -10,6 +10,7 @@
 - Business Profile > "AI researchers RAVAN may use": pause Claude, Codex or Antigravity; a paused researcher never starts.
 - "Add from a link" picks up email addresses in the pasted post as contact details.
 - Finding the AI tools on a new computer: tools installed while RAVAN is running are found without a restart, and the Codex app is found again after an update moves it.
+- Antigravity works as a researcher (agy 1.5.23) and joins team searches. A finished report printed just before the time limit is kept instead of thrown away, agy's own limit is set below RAVAN's, and Google redirect links are resolved to the real page.
 - Sign in through RAVAN: `ravan login`, a sign-in step in `ravan init`, and a Sign in button under Business Profile > AI researchers. Each starts the tool's own sign-in (`codex login`, `claude auth login`); RAVAN never sees passwords or tokens.
 - AI Usage page (sidebar): per AI researcher, how many searches finished or stopped at the usage limit, time spent, API-equivalent price, a daily chart, and whether it is probably at its limit right now.
 - `ravan uninstall` (asks first, can keep a copy of your data); `ravan update` lists what is new. `ravan stop` only stops its own install, never another RAVAN copy on the same port.

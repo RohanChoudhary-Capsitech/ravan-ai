@@ -4,7 +4,7 @@
 - **Usage quotas are the binding constraint.** Every run spends the owner's plan quota. Claude reported about USD 3.20 API-equivalent for one benchmark run (26 turns); on a Pro plan that is quota, not a bill. Codex hit its 5-hour ChatGPT limit during Phase 0.
 - **Codex** must use the desktop app's CLI (found through `CODEX_CLI_PATH`). The `~/.codex/.sandbox-bin` copy cannot start its web tool. The owner's `config.toml` model (`gpt-5.4-mini`) is rejected for ChatGPT sign-in, so RAVAN runs Codex with `--ignore-user-config`. Runs take about 9 minutes.
 - Leads with an unknown publication date can still score high (freshness is only 20 of 100 points). Calibration is pending.
-- **Antigravity**: see AGENT_CONNECTIVITY_REPORT.md for the benchmark result. Its docs list no web-search tool for headless mode, and tool approvals are soft-denied (exit 0). An "empty but successful" run must therefore not be read as "no opportunities".
+- **Antigravity**: works for searches since agy 1.5.23 (see AGENT_CONNECTIVITY_REPORT.md), but a search takes about 10 minutes, and tool approvals it can't get are still soft-denied (exit 0), so an "empty but successful" run must not be read as "no opportunities".
 - Agents only *say* which sources they searched. Source restrictions are prompt-level, not enforced.
 - Claude reports progress only at the end (stream-json is B-14). Codex progress is streamed.
 

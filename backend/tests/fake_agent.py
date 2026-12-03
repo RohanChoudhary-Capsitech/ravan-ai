@@ -2,6 +2,9 @@
 import json, sys, time
 mode = sys.argv[1]
 sys.stdin.read()
+late_exit = mode == "late_exit"  # prints a full report, then hangs (Antigravity can take a while to exit)
+if late_exit:
+    mode = "ok"
 if mode == "slow":
     time.sleep(60)
 if mode == "noresearch":
@@ -27,3 +30,6 @@ print(json.dumps({"opportunities": [{
     "missing_information": [], "recommended_next_action": "none"}],
     "rejected": [{"source_url": "https://fixture.invalid/2", "reason": "unpaid"}],
     "queries_executed": ["q"], "sources_searched": ["s"], "access_limitations": ["reddit blocked"], "notes": ""}))
+if late_exit:
+    sys.stdout.flush()
+    time.sleep(120)

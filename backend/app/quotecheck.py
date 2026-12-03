@@ -84,6 +84,37 @@ _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _PinnedHT
                                       _NoRedirect)
 
 
+REDIRECT_HOSTS = ("vertexaisearch.cloud.google.com",)
+
+
+def is_redirect_link(url: str) -> bool:
+    return (urllib.parse.urlsplit(url).hostname or "") in REDIRECT_HOSTS
+
+
+def final_url(url: str) -> str | None:
+    """Where a search-engine redirect link really points. Same safety checks as fetch_text; the body is not read."""
+    for _ in range(MAX_REDIRECTS + 1):
+        try:
+            url, ip = safe_url(url)
+        except CannotCheck:
+            return None
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        req.pinned_ip = ip
+        try:
+            _opener.open(req, timeout=TIMEOUT).close()
+            return None if is_redirect_link(url) else url
+        except urllib.error.HTTPError as e:
+            if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
+                url = urllib.parse.urljoin(url, e.headers["Location"])
+                if not is_redirect_link(url):
+                    return url  # the real page: no need to download it
+                continue
+            return None if is_redirect_link(url) else url
+        except (urllib.error.URLError, TimeoutError, OSError):
+            return None
+    return None
+
+
 def fetch_text(url: str) -> str:
     for _ in range(MAX_REDIRECTS + 1):
         url, ip = safe_url(url)

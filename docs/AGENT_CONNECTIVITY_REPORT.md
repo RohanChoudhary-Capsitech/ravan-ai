@@ -56,7 +56,17 @@ Prompt (identical for all three): *"Find recent genuine paid game development op
 - Observed problems: (1) the owner's `config.toml` sets `gpt-5.4-mini`, which is rejected under ChatGPT sign-in, so RAVAN passes `--ignore-user-config`; (2) the 5-hour usage limit was already exhausted by other Codex work; (3) the app-bundled binary logs a missing `codex-code-mode-host.exe`.
 - **Next step:** re-run the benchmark after the reset (B-01). A standalone CLI install is recommended.
 
-### Google Antigravity — research not viable yet
+### Google Antigravity — working since agy 1.5.23 (retest 2026-12-03)
+- A real Client Hunter search through RAVAN succeeded: 631 s, 23 queries, 2 opportunities with real source pages
+  (not Google redirect links) and quotes, 13 rejected with reasons, 3 access limitations. An earlier run the same day
+  produced a valid report at 591 s but was still exiting at RAVAN's 600 s limit, so its result was thrown away.
+- Fixes in RAVAN: a complete report already printed when the time limit hits is kept; `--print-timeout` is set
+  45 s below RAVAN's limit; Google `grounding-api-redirect` links are resolved to the real page before saving.
+- Antigravity now joins team searches (web research: yes). It is the slowest researcher (about 10 minutes).
+- `--mode auto` was "not available" for one account and on by default for another (Google AI Pro); the successful
+  runs did not need it.
+
+#### Earlier findings (kept for history)
 - Headless mode (`agy -p`, `--output-format json`, `--json-schema`, `--print-timeout`) is documented (https://antigravity.google/docs/cli/headless) and behaved as documented: a clean JSON error envelope at the timeout.
 - No web-search tool is documented for headless mode. Tool approvals that headless mode cannot obtain are soft-denied while the run continues. The benchmark spent 15 minutes in one turn with no output, consistent with the agent stalling on denied browser or tool actions. Version 1.5.7+ reportedly defaults headless to auto mode, so updating `agy` may change this (unverified).
 - RAVAN will not pass `--dangerously-skip-permissions`, because that grants the agent unrestricted tools on this machine.

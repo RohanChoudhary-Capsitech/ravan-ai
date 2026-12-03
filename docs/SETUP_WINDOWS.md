@@ -49,7 +49,7 @@ RAVAN uses the AI tools you already pay for. Install at least one and sign in on
 |---|---|---|
 | Codex | the Codex desktop app, or `npm install -g @openai/codex` | `codex login`, then `codex login status` |
 | Claude Code | `irm https://claude.ai/install.ps1 \| iex` | run `claude` once and sign in; check with `claude auth status` |
-| Antigravity | the Antigravity installer (`agy`) | run `agy` once and sign in (not used for searches yet, see AGENT_CONNECTIVITY_REPORT.md) |
+| Antigravity | the Antigravity installer (`agy`) | run `agy` once and sign in (searches take about 10 minutes, see AGENT_CONNECTIVITY_REPORT.md) |
 
 How RAVAN finds them, in this order:
 1. `RAVAN_CLAUDE_EXE`, `RAVAN_CODEX_EXE` or `RAVAN_AGY_EXE`, if you set one to the full path of the `.exe`.

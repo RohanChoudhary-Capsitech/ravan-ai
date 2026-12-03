@@ -189,3 +189,31 @@ def test_off_site_results_are_rejected(client):
     prompt = (Path(t["run_dir"]) / "prompt.md").read_text(encoding="utf-8")
     assert "ONLY these websites, chosen by the owner: itch.io" in prompt and "site:itch.io" in prompt
     assert client.post("/api/searches", json={"objective": "find", "allowed_sources": ["not a site"]}).status_code == 422
+
+
+def test_finished_report_is_kept_when_the_agent_is_slow_to_exit(client):
+    """Antigravity printed a complete report at 591 s and was still exiting at the 600 s limit: keep the report."""
+    from app import runner
+    from app.schemas import TaskCreate
+    providers.PROVIDERS["fake"] = FakeProvider("late_exit")
+    req = TaskCreate.model_construct(objective="find things", engine="client_hunter", provider="fake",
+                                     profile_scope="combined", allowed_sources=[], freshness_days=60, timeout_s=3,
+                                     target_lead_id=None, playbook=None)
+    t = wait(client, runner.create(main.con, req)["id"])
+    assert t["status"] == "succeeded", t["failure_reason"]
+    assert t["stats"]["inserted"] + t["stats"]["updated"] == 1
+    assert any("already returned its full report" in e["message"] for e in t["events"])
+
+
+def test_google_redirect_links_are_resolved(monkeypatch):
+    import urllib.error
+    from app import quotecheck
+    real = "https://godothire.com/jobs/99/"
+    monkeypatch.setattr(quotecheck, "safe_url", lambda u: (u, "8.8.8.8"))
+
+    def fake_open(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 302, "Found", {"Location": real}, None)
+    monkeypatch.setattr(quotecheck._opener, "open", fake_open)
+    link = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQabc"
+    assert quotecheck.is_redirect_link(link) and not quotecheck.is_redirect_link(real)
+    assert quotecheck.final_url(link) == real

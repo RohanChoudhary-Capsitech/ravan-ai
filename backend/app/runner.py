@@ -166,7 +166,7 @@ def _execute(con, tid: str):
         proc.stdin.write(inv.stdin.encode("utf-8"))
         proc.stdin.close()
 
-    tail_pos, last_beat, ev = 0, started, _cancel[tid]
+    tail_pos, last_beat, ev, timed_out = 0, started, _cancel[tid], False
     while proc.poll() is None:
         time.sleep(1)
         tail_pos = _tail_progress(con, tid, t["provider"], stdout_p, tail_pos)
@@ -175,8 +175,10 @@ def _execute(con, tid: str):
             _kill_tree(proc)
             return _finish(con, tid, "cancelled", "cancelled by owner")
         if elapsed > t["timeout_s"]:
+            # Antigravity can print its finished report and then take seconds to exit: keep a complete result
             _kill_tree(proc)
-            return _finish(con, tid, "failed", f"timeout after {t['timeout_s']}s")
+            timed_out = True
+            break
         if time.monotonic() - last_beat >= 30:
             last_beat = time.monotonic()
             log(con, tid, f"process alive, {int(elapsed)}s elapsed")
@@ -188,7 +190,13 @@ def _execute(con, tid: str):
     secs = round(time.monotonic() - started)
     try:
         raw, usage = prov.parse(inv, stdout)
+        if timed_out:
+            if raw is None:
+                raise ValueError("no result")
+            log(con, tid, f"time limit reached, but the agent had already returned its full report; using it")
     except Exception as e:
+        if timed_out:
+            return _finish(con, tid, "failed", f"timeout after {t['timeout_s']}s", {"duration_s": secs})
         hint = stderr.strip()[-600:]
         return _finish(con, tid, "failed", f"exit {proc.returncode}; {e}" + (f"; stderr: {hint}" if hint else ""),
                        {"duration_s": secs})
@@ -214,6 +222,13 @@ def _execute(con, tid: str):
         return _finish(con, tid, "succeeded", None, {"duration_s": secs, "usage": usage, **result,
                                                       "queries": report.queries_executed,
                                                       "access_limitations": report.access_limitations})
+    for o in report.opportunities:  # Antigravity's search can hand back Google redirect links instead of the page
+        if quotecheck.is_redirect_link(o.source_url):
+            real = quotecheck.final_url(o.source_url)
+            if real:
+                o.source_url = real
+            else:
+                o.missing_information.append("the source link is a Google search redirect that could not be resolved")
     if t["allowed_sources"]:  # the agent may still stray: results from other websites are rejected, not saved
         keep = [o for o in report.opportunities if ingest.on_sites(o.source_url, t["allowed_sources"])]
         report.rejected += [Rejected(source_url=o.source_url, reason="not on the website(s) this search was limited to")

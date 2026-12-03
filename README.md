@@ -41,7 +41,7 @@ RAVAN uses the AI tools you already have. You need at least one, signed in once:
 |---|---|---|
 | Codex | Codex desktop app, or `npm install -g @openai/codex` | `codex login` |
 | Claude Code | `irm https://claude.ai/install.ps1 \| iex` | run `claude` once |
-| Antigravity | Antigravity installer | run `agy` once (not used for searches yet) |
+| Antigravity | Antigravity installer | run `agy` once (searches take about 10 minutes) |
 
 Then run `ravan agents` to see which ones RAVAN found and whether they are signed in.
 
