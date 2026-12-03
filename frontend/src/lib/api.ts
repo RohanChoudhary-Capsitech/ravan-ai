@@ -48,7 +48,7 @@ export interface Campaign {
   collection: string | null; playbook: string | null
 }
 export interface Action { kind: 'deadline' | 'contact' | 'follow_up' | 'update' | 'research'; lead_id: number; title: string; company: string | null; why: string; priority: string }
-export interface AppSettings { work_mode: 'personal' | 'agency' | 'both'; onboarded: boolean; allow_rev_share?: boolean }
+export interface AppSettings { work_mode: 'personal' | 'agency' | 'both'; onboarded: boolean; allow_rev_share?: boolean; paused_agents?: string[] }
 
 export interface Profile {
   display_name: string; summary: string; services: string[]; skills: string[]; technologies: string[]; portfolio: string[]

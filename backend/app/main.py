@@ -1,6 +1,7 @@
 """RAVAN AI local API. Binds to loopback only (see scripts/start.ps1)."""
 import asyncio
 import os
+import re
 import json
 import time
 from contextlib import asynccontextmanager
@@ -134,9 +135,14 @@ def retry_task(tid: str):
     t = _404(db.row(con.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()))
     if t["engine"] == "import":
         raise HTTPException(400, "imports cannot be retried")
-    return create_task(TaskCreate(objective=t["objective"], engine=t["engine"], provider=t["provider"],
-                                  profile_scope=t["profile_scope"], allowed_sources=t["allowed_sources"],
-                                  freshness_days=t["freshness_days"], timeout_s=t["timeout_s"]))
+    try:
+        req = TaskCreate(objective=t["objective"], engine=t["engine"], provider=t["provider"],
+                         profile_scope=t["profile_scope"], allowed_sources=t["allowed_sources"],
+                         freshness_days=t["freshness_days"], timeout_s=t["timeout_s"])
+    except ValidationError:  # searches from before 2026-12-03 could name sources ("Bluesky") instead of websites
+        raise HTTPException(400, "This old search lists its sources by name, not by website address. "
+                                 "Start a new search instead.")
+    return create_task(req)
 
 
 @app.get("/api/tasks/{tid}/stream")
@@ -275,6 +281,7 @@ def add_from_link(body: LinkAdd):
     report = {"notes": f"added by you from {host}", "opportunities": [{
         "opportunity_type": body.opportunity_type, "title": title[:120], "description": text,
         "source_url": body.url, "source_platform": host, "evidence_quote": text[:2000],
+        "contact_channels": list(dict.fromkeys(re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text)))[:5],
         "missing_information": ["Added by you from a pasted link: who the buyer is, the budget and whether it is "
                                 "still open have not been checked. Use 'Second opinion' to have an AI check it."]}]}
     stats = runner.import_report(con, report, provider="you")
@@ -415,7 +422,9 @@ def put_settings(st: Settings):
 
 def _research_team(requested: list[str] | None) -> list[str]:
     """Agents whose web research is confirmed and that are installed."""
-    ids = [p.id for p in PROVIDERS.values() if p.get_capabilities().web_research == "yes" and p.executable()]
+    paused = business.setting(con, "paused_agents") or []
+    ids = [p.id for p in PROVIDERS.values()
+           if p.get_capabilities().web_research == "yes" and p.executable() and p.id not in paused]
     return [i for i in ids if i in requested] if requested else ids
 
 
@@ -501,10 +510,10 @@ def run_campaign(cid: int):
 
 
 @app.get("/api/searches")
-def list_searches(limit: int = 10):
+def list_searches(limit: int = Query(10, ge=1, le=1000)):
     """Tasks grouped into searches (a team search = one batch; older single tasks = their own search)."""
     rows = db.rows(con.execute("SELECT * FROM tasks WHERE engine NOT IN ('import', 'verification') "
-                               "ORDER BY created_at DESC LIMIT 200"))
+                               "ORDER BY created_at DESC LIMIT ?", (limit * 5,)))  # up to 5 researchers per search
     names = {r[0]: r[1] for r in con.execute("SELECT id, name FROM campaigns")}
     groups: dict[str, list] = {}
     for t in rows:

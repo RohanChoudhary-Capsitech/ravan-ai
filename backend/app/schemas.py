@@ -4,9 +4,29 @@ The JSON Schema below is handed to every agent CLI (--json-schema / --output-sch
 It is written in the strict subset Codex accepts: every property required,
 additionalProperties false, nullable via type unions.
 """
-from typing import Literal
+import re
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
+
+_SITE = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(/[\w\-./~%]*)?$")
+
+
+def _sites(v: list[str]) -> list[str]:
+    """'https://www.Reddit.com/r/gameDevClassifieds/' -> 'reddit.com/r/gameDevClassifieds'. Hosts and paths only."""
+    out = []
+    for s in v:
+        s = re.sub(r"^https?://", "", s.strip(), flags=re.I).split("?")[0].split("#")[0].rstrip("/")
+        host, _, path = s.partition("/")
+        s = host.lower().removeprefix("www.") + ("/" + path if path else "")
+        if not _SITE.match(s):
+            raise ValueError(f"'{s}' is not a website address (example: reddit.com/r/gameDevClassifieds)")
+        if s not in out:
+            out.append(s)
+    return out
+
+
+Sites = Annotated[list[str], Field(max_length=10), AfterValidator(_sites)]
 
 OppType = Literal["ACTIVE_REQUIREMENT", "EMERGING_SIGNAL", "ICP_PROSPECT"]
 Level = Literal["high", "medium", "low", "none", "unknown"]
@@ -162,7 +182,7 @@ class TaskCreate(BaseModel):
     engine: Literal["client_hunter", "lead_generator", "opportunity_radar", "verification"] = "client_hunter"
     provider: str
     profile_scope: Literal["personal", "agency", "combined"] = "combined"
-    allowed_sources: list[str] = []
+    allowed_sources: Sites = []
     freshness_days: int = Field(60, ge=1, le=730)
     timeout_s: int = Field(900, ge=60, le=3600)
     target_lead_id: int | None = None  # required for engine 'verification'
@@ -191,7 +211,7 @@ class SearchCreate(BaseModel):
     """A business-level search: run by every available research agent in parallel (the 'AI Research Team')."""
     objective: str = Field(min_length=3, max_length=4000)
     engine: Literal["client_hunter", "lead_generator", "opportunity_radar"] = "client_hunter"
-    allowed_sources: list[str] = []
+    allowed_sources: Sites = []
     freshness_days: int = Field(60, ge=1, le=730)
     providers: list[str] | None = None   # None = every available agent with confirmed web research
 
@@ -201,7 +221,7 @@ class CampaignCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     objective: str = Field(min_length=3, max_length=4000)
     engine: Literal["client_hunter", "lead_generator", "opportunity_radar"] = "client_hunter"
-    allowed_sources: list[str] = []
+    allowed_sources: Sites = []
     freshness_days: int = Field(60, ge=1, le=730)
     every_days: int = Field(0, ge=0, le=30)
     run_now: bool = False
@@ -216,6 +236,7 @@ class CampaignPatch(BaseModel):
 class Settings(BaseModel):
     work_mode: Literal["personal", "agency", "both"] = "both"
     allow_rev_share: bool = False  # include revenue-share-only projects (flagged) instead of excluding them
+    paused_agents: list[Literal["claude", "codex", "antigravity"]] = []  # never started, e.g. to spare a personal plan
     onboarded: bool = False
 
 

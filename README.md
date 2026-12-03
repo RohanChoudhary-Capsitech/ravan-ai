@@ -5,11 +5,8 @@
 A local-first personal business-development OS. It sends research tasks to the AI agents you already use (Claude Code, OpenAI Codex, Google Antigravity), validates what they return against a strict evidence contract, deduplicates and scores it, and gives you one place to review, shortlist and track opportunities. It never contacts anyone on your behalf.
 
 ## Quick start (Windows)
-```powershell
-cd "D:\RAVAN AI"
-powershell -ExecutionPolicy Bypass -File scripts\start.ps1
-```
-Open http://127.0.0.1:8765. Full details: [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md).
+Double-click **`Start RAVAN.cmd`**. It installs what is missing, builds the page and opens http://127.0.0.1:8765.
+Setting up another computer, or moving your data to it: [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md).
 
 1. **Settings**: fill in your personal and agency profiles. Leave anything you have not decided blank; agents treat it as unknown.
 2. **Client Hunter / Lead Generator / Opportunity Radar**: write an objective, pick an agent, then **Run research**. The live log shows the real process.

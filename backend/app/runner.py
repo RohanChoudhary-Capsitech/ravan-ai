@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from . import db, ingest, quotecheck, verify
 from .providers import PROVIDERS
-from .schemas import Profile, ResearchReport, TaskCreate
+from .schemas import Profile, Rejected, ResearchReport, TaskCreate
 
 PROMPTS = db.ROOT / "prompts"
 RUNS = db.ROOT / "workspace" / "runs"
@@ -49,8 +49,12 @@ def profile_facts(con, scope: str) -> str:
 
 
 def build_prompt(con, t: dict) -> str:
-    sources = ("Restrict research to: " + ", ".join(t["allowed_sources"])) if t["allowed_sources"] \
-        else "Any permitted public source."
+    sites = t["allowed_sources"]
+    sources = ("ONLY these websites, chosen by the owner: " + ", ".join(sites) + ". Search them with site: filters "
+               f"(for example site:{sites[0]} plus the buyer's words). Every source_url must be on one of them. "
+               "This overrides every other source suggestion in these instructions, including LinkedIn. If a site "
+               "needs a login or blocks you, say so in access_limitations; do not switch to other websites.") \
+        if sites else "Any permitted public source."
     vals = dict(today=date.today().isoformat(), freshness_days=t["freshness_days"], objective=t["objective"],
                 profile_facts=profile_facts(con, t["profile_scope"]), sources=sources)
     if t["engine"] == "verification":
@@ -87,6 +91,8 @@ def create(con, req: TaskCreate, batch_id: str | None = None, campaign_id: int |
         raise ValueError(f"unknown provider '{req.provider}'")
     if req.playbook and not (PROMPTS / "playbooks" / f"{req.playbook}.md").is_file():
         raise ValueError(f"unknown playbook '{req.playbook}'")
+    if req.provider in _setting(con, "paused_agents", []):
+        raise ValueError(f"{PROVIDERS[req.provider].name} is paused in Business Profile settings")
     if not PROVIDERS[req.provider].executable():
         raise ValueError(f"provider '{req.provider}' is not installed")
     tid = time.strftime("T%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
@@ -208,6 +214,11 @@ def _execute(con, tid: str):
         return _finish(con, tid, "succeeded", None, {"duration_s": secs, "usage": usage, **result,
                                                       "queries": report.queries_executed,
                                                       "access_limitations": report.access_limitations})
+    if t["allowed_sources"]:  # the agent may still stray: results from other websites are rejected, not saved
+        keep = [o for o in report.opportunities if ingest.on_sites(o.source_url, t["allowed_sources"])]
+        report.rejected += [Rejected(source_url=o.source_url, reason="not on the website(s) this search was limited to")
+                            for o in report.opportunities if o not in keep]
+        report.opportunities = keep
     set_stage(con, tid, "organising", f"{len(report.opportunities)} candidates passed validation; "
                                       "removing duplicates and ranking")
     stats = ingest.ingest_report(con, report, tid, t["provider"], t["freshness_days"])

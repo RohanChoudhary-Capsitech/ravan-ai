@@ -19,16 +19,18 @@ export default function FindClients({ engine: initial }: { engine?: string }) {
   const searches = useSearches(3)
   const saved = useFetch<Campaign[]>('/api/campaigns')
   const [repeat, setRepeat] = useState(0)
+  const [sites, setSites] = useState('')
   useEffect(() => { if ((initial as Engine) in SEARCH_KIND) setEngine(initial as Engine) }, [initial])
   useEffect(() => { const p = PRESETS.find(x => x.id === preset); if (p) setObjective(p.objective[engine]) }, [engine, preset])
 
   async function start() {
     setBusy(true); setErr(null)
     try {
+      const allowed_sources = sites.split(/[\s,]+/).filter(Boolean)
       if (repeat) {
         const name = `${SEARCH_KIND[engine].title} · ${PRESETS.find(p => p.id === preset)?.label ?? 'Custom'}`
-        await api.post('/api/campaigns', { name, engine, objective, every_days: repeat, run_now: true }); saved.reload()
-      } else await api.post('/api/searches', { engine, objective })
+        await api.post('/api/campaigns', { name, engine, objective, allowed_sources, every_days: repeat, run_now: true }); saved.reload()
+      } else await api.post('/api/searches', { engine, objective, allowed_sources })
       searches.reload()
     }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
@@ -62,6 +64,12 @@ export default function FindClients({ engine: initial }: { engine?: string }) {
           <summary className="cursor-pointer text-[12px] text-muted">Adjust the search description (optional)</summary>
           <textarea rows={3} value={objective} onChange={e => { setObjective(e.target.value); setPreset('') }} className="mt-2 w-full" aria-label="Search description" />
         </details>
+        <label className="mt-3 block max-w-2xl text-[13px]">
+          <span className="font-medium">Only search these websites (optional)</span>
+          <input aria-label="Only search these websites" className="mt-1 w-full" placeholder="e.g. itch.io, reddit.com/r/gameDevClassifieds"
+            value={sites} onChange={e => setSites(e.target.value)} />
+          <span className="mt-1 block text-[12px] text-muted">Leave empty to search everywhere. Separate websites with commas. Results from any other website are left out.</span>
+        </label>
       </section>
 
       <section>
@@ -90,6 +98,7 @@ export default function FindClients({ engine: initial }: { engine?: string }) {
         <ErrorNote error={searches.error} />
         {searches.data?.length === 0 && <p className="text-[13px] text-muted">No searches yet.</p>}
         <div className="flex flex-col gap-2">{searches.data?.map(s => <SearchCard key={s.id} s={s} />)}</div>
+        <a href="#/searches" className="text-[13px] text-accent underline">See all your searches</a>
         {searches.data?.some(s => s.status === 'running') && <p className="text-[11px] text-muted">A careful search takes 2–10 minutes. You can leave this page; results are saved automatically.</p>}
       </section>
     </div>

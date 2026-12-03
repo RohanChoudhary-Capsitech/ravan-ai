@@ -109,7 +109,7 @@ test('theme and advanced view are remembered', async ({ page }) => {
 })
 
 test('every business page loads without errors', async ({ page }) => {
-  for (const p of ['dashboard', 'find', 'clients', 'sales', 'reports', 'profile']) {
+  for (const p of ['dashboard', 'find', 'searches', 'clients', 'sales', 'reports', 'profile']) {
     await page.goto(`/#/${p}`)
     await expect(page.getByRole('main')).not.toBeEmpty()
   }
@@ -145,4 +145,25 @@ test('add a client yourself from a pasted link', async ({ page }) => {
   const drawer = page.getByRole('dialog')
   await expect(drawer).toContainText('E2E: hiring a Godot developer for our puzzle game')
   await expect(drawer).toContainText('You')
+})
+
+test('a search can be limited to one website', async ({ page }) => {
+  await page.goto('/#/find')
+  await page.getByLabel('Only search these websites').fill('https://www.itch.io/jobs')
+  const sent = page.waitForRequest(r => r.url().endsWith('/api/searches') && r.method() === 'POST')
+  await page.getByRole('button', { name: /^Start:/ }).click()
+  expect((await sent).postDataJSON().allowed_sources).toEqual(['https://www.itch.io/jobs'])
+  await page.getByLabel('Only search these websites').fill('not a website')
+  await page.getByRole('button', { name: /^Start:/ }).click()
+  await expect(page.getByRole('alert')).toContainText('is not a website address')
+  errors.splice(0, errors.length, ...errors.filter(e => !e.includes('status of 422')))  // the refusal we asked for
+})
+
+test('search history lists every search, grouped by day', async ({ page }) => {
+  await page.goto('/#/find')
+  await page.getByRole('link', { name: 'See all your searches' }).click()
+  await expect(page.getByRole('heading', { name: 'Search History' })).toBeVisible()
+  const total = (await page.request.get('/api/searches?limit=1000').then(r => r.json())).length
+  expect(total).toBeGreaterThan(0)
+  await expect(page.getByRole('main').locator('section > div')).toHaveCount(total)  // one card per search, none cut off
 })

@@ -6,6 +6,11 @@
 - Game facts on every result: platform (Android / iOS / both), genre, engine and project size, as stated by the source; shown on cards, used in outreach drafts, and filterable under Clients > More filters, together with country, service and "budget stated".
 - Setting "Also show revenue-share projects" (off by default).
 - Clients > "Add from a link": paste a post you found yourself (for example a LinkedIn post behind the login wall) and its words; it is scored, de-duplicated and shown as found by you.
+- Find Clients > "Only search these websites": limit a search (or a repeating search) to websites such as itch.io or reddit.com/r/gameDevClassifieds. Results from other websites are rejected, not saved.
+- Business Profile > "AI researchers RAVAN may use": pause Claude, Codex or Antigravity; a paused researcher never starts.
+- "Add from a link" picks up email addresses in the pasted post as contact details.
+- Search History page in the sidebar: every search so far, grouped by day.
+- `Start RAVAN.cmd`: double-click to start. The start script now checks for Python and Node.js, installs new packages after a `git pull`, rebuilds the page when it changed, and can open the browser (`-Open`) or use another port (`-Port`). docs/SETUP_WINDOWS.md explains setting up another computer and moving your data with a backup.
 - Every search now looks for public LinkedIn posts through web search (site:linkedin.com/posts …). Login-walled posts are never opened; their links are listed under sources that could not be read.
 ### Changed
 - Antigravity: RAVAN now reads agy 1.5.x print output (the answer is in "response"). LinkedIn's HTTP 999 block counts as "the site blocks automatic reading".

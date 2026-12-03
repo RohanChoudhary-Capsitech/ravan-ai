@@ -3,6 +3,7 @@ import { DatabaseBackup, RotateCcw, Save, Upload } from 'lucide-react'
 import { api, type AppSettings, type Profile } from '../lib/api'
 import { Button, Card, ErrorNote, Field, useFetch } from '../components/ui'
 import { PageHeader } from '../App'
+import { AGENT_SHORT } from '../lib/terms'
 
 const LISTS: [keyof Profile, string, string][] = [
   ['services', 'Services you offer', 'One per line, e.g. Game porting'],
@@ -52,6 +53,15 @@ function WorkMode({ settings, onSettings }: { settings: AppSettings; onSettings:
       <input type="checkbox" className="mt-0.5" checked={!!settings.allow_rev_share} onChange={e => save({ ...settings, allow_rev_share: e.target.checked })} />
       <span>Also show revenue-share projects<span className="block text-[12px] text-muted">Off: projects that only pay a share of future revenue are excluded. On: they are shown with a warning that payment is not guaranteed. Applies to campaign searches such as Mobile Gaming Clients.</span></span>
     </label>
+    <fieldset className="mt-4 text-[13px]">
+      <legend className="font-medium">AI researchers RAVAN may use</legend>
+      <p className="text-[12px] text-muted">Untick one to pause it, for example to keep a personal subscription free. Paused researchers never start, not even for repeating searches or second opinions.</p>
+      <div className="mt-2 flex flex-wrap gap-4">{Object.entries(AGENT_SHORT).filter(([k]) => ['claude', 'codex', 'antigravity'].includes(k)).map(([k, label]) => {
+        const paused = settings.paused_agents ?? []
+        return <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={!paused.includes(k)}
+          onChange={e => save({ ...settings, paused_agents: e.target.checked ? paused.filter(x => x !== k) : [...paused, k] })} />Use {label}</label>
+      })}</div>
+    </fieldset>
   </Card>
 }
 

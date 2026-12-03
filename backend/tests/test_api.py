@@ -140,7 +140,52 @@ def test_add_a_client_from_a_pasted_link(client):
     assert lead["title"] == "Looking for a Unity developer to build our casual mobile game"
     assert lead["agents"] == ["you"] and lead["source_platform"] == "linkedin.com"
     assert lead["verification_status"] == "UNVERIFIED"  # the owner's paste is never auto-verified
+    mail = client.post("/api/leads/from-link", json={"url": url + "-2", "text": text + " Send your portfolio to jobs@example.com."})
+    assert client.get(f"/api/leads/{mail.json()['lead_id']}").json()["contact_channels"] == ["jobs@example.com"]
     again = client.post("/api/leads/from-link", json={"url": url + "?utm_source=share", "text": text})
     assert again.json() == {"lead_id": r.json()["lead_id"], "already_known": True}
     assert client.post("/api/leads/from-link", json={"url": "javascript:alert(1)", "text": text}).status_code == 422
     assert client.post("/api/leads/from-link", json={"url": url, "text": "too short"}).status_code == 422
+
+
+def test_a_paused_agent_never_starts(client, monkeypatch):
+    from app import main
+    from app.providers import PROVIDERS
+    for p in PROVIDERS.values():
+        monkeypatch.setattr(p, "executable", lambda: "x")
+    monkeypatch.setattr(PROVIDERS["claude"], "get_capabilities", lambda: type("C", (), {"web_research": "yes"})())
+    assert "claude" in main._research_team(None)
+    assert client.put("/api/settings", json={"paused_agents": ["claude"]}).json()["paused_agents"] == ["claude"]
+    try:
+        assert "claude" not in main._research_team(None)
+        r = client.post("/api/tasks", json={"objective": "find clients", "provider": "claude"})
+        assert r.status_code >= 400 and "paused" in r.text
+    finally:
+        client.put("/api/settings", json={"paused_agents": []})
+
+
+def test_search_limited_to_websites():
+    from app.ingest import on_sites
+    from app.schemas import SearchCreate
+    import pytest as _pt
+    s = SearchCreate(objective="find clients", allowed_sources=["https://www.Reddit.com/r/gameDevClassifieds/", "itch.io"])
+    assert s.allowed_sources == ["reddit.com/r/gameDevClassifieds", "itch.io"]
+    with _pt.raises(ValueError):
+        SearchCreate(objective="find clients", allowed_sources=["Bluesky"])
+    sites = s.allowed_sources
+    assert on_sites("https://old.reddit.com/r/gamedevclassifieds/comments/1/x", sites)
+    assert on_sites("https://itch.io/jobs/123", sites)
+    assert not on_sites("https://reddit.com/r/gameDevClassifiedsOther/1", sites)
+    assert not on_sites("https://evil-itch.io/jobs", sites) and not on_sites("https://www.upwork.com/jobs/1", sites)
+
+
+
+def test_off_site_results_are_rejected(client):
+    """The fake agent's only result is on fixture.invalid; a search limited to itch.io must not save it."""
+    t = wait(client, run(client, "ok", allowed_sources=["itch.io"]))
+    assert t["status"] == "succeeded" and t["stats"]["inserted"] == 0
+    assert {"source_url": "https://fixture.invalid/1",
+            "reason": "not on the website(s) this search was limited to"} in t["rejections"]
+    prompt = (Path(t["run_dir"]) / "prompt.md").read_text(encoding="utf-8")
+    assert "ONLY these websites, chosen by the owner: itch.io" in prompt and "site:itch.io" in prompt
+    assert client.post("/api/searches", json={"objective": "find", "allowed_sources": ["not a site"]}).status_code == 422

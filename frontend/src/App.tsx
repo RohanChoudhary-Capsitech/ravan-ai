@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { BarChart3, Bot, Briefcase, FileInput, FlaskConical, KanbanSquare, LayoutDashboard, ListChecks, Moon, Search, Sun, Table2, Users, Wrench } from 'lucide-react'
+import { BarChart3, Bot, Briefcase, FileInput, FlaskConical, History, KanbanSquare, LayoutDashboard, ListChecks, Moon, Search, Sun, Table2, Users, Wrench } from 'lucide-react'
 import Dashboard from './pages/Dashboard'
 import FindClients from './pages/FindClients'
 import Clients from './pages/Clients'
+import SearchHistory from './pages/SearchHistory'
 import SalesProgress from './pages/SalesProgress'
 import Reports from './pages/Reports'
 import Onboarding from './pages/Onboarding'
@@ -15,6 +16,7 @@ import { api, type AppSettings } from './lib/api'
 const BUSINESS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'find', label: 'Find Clients', icon: Search },
+  { id: 'searches', label: 'Search History', icon: History },
   { id: 'clients', label: 'Clients', icon: Users },
   { id: 'sales', label: 'Sales Progress', icon: KanbanSquare },
   { id: 'reports', label: 'Reports', icon: BarChart3 },
@@ -98,6 +100,7 @@ export default function App() {
       <main className="min-w-0 flex-1 overflow-y-auto">
         {route.page === 'dashboard' && <Dashboard />}
         {route.page === 'find' && <FindClients engine={route.arg} />}
+        {route.page === 'searches' && <SearchHistory />}
         {route.page === 'clients' && <Clients leadId={route.arg ? Number(route.arg) : undefined} query={route.query} />}
         {route.page === 'sales' && <SalesProgress />}
         {route.page === 'reports' && <Reports />}

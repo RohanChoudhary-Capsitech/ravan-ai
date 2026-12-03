@@ -38,6 +38,17 @@ def canonical_url(url: str) -> str:
     return urlunsplit(("https", host, path, urlencode(q), ""))
 
 
+def on_sites(url: str, sites: list[str]) -> bool:
+    """Is url on one of the owner's websites? 'reddit.com/r/x' matches old.reddit.com/r/x/comments/..., not reddit.com/r/xy."""
+    p = urlsplit(url.strip())
+    host, path = (p.hostname or "").lower().removeprefix("www."), p.path.rstrip("/").lower()
+    for s in sites:
+        h, _, sp = s.lower().partition("/")
+        if (host == h or host.endswith("." + h)) and (not sp or path == "/" + sp or path.startswith("/" + sp + "/")):
+            return True
+    return False
+
+
 def norm_company(name: str | None) -> str:
     if not name:
         return ""
