@@ -19,6 +19,7 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   }
   $answer = Read-Host 'Git is not installed. Install it now with winget? [Y/n]'
   if ($answer -match '^(n|no)$') { Write-Host 'Git is needed to download RAVAN.' -ForegroundColor Red; return }
+  Write-Host 'Downloading and installing Git (winget shows the progress)...'
   winget install --id Git.Git -e   # winget shows its own licence prompt; you answer it
   Update-PathFromRegistry
   if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -34,7 +35,8 @@ if (Test-Path "$dir\.git") {
   Write-Host "$dir already exists and is not RAVAN. Set `$env:RAVAN_DIR to another folder and run this again." -ForegroundColor Red
   return
 } else {
-  git clone $repo $dir
+  Write-Host 'Downloading RAVAN from GitHub...'
+  git clone --progress $repo $dir
 }
 if ($LASTEXITCODE) { Write-Host 'Downloading RAVAN failed (see above).' -ForegroundColor Red; return }
 

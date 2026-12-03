@@ -10,6 +10,8 @@
 - Business Profile > "AI researchers RAVAN may use": pause Claude, Codex or Antigravity; a paused researcher never starts.
 - "Add from a link" picks up email addresses in the pasted post as contact details.
 - Finding the AI tools on a new computer: tools installed while RAVAN is running are found without a restart, and the Codex app is found again after an update moves it.
+- `ravan uninstall` (asks first, can keep a copy of your data); `ravan update` lists what is new. `ravan stop` only stops its own install, never another RAVAN copy on the same port.
+- `ravan stop`; setup shows numbered steps and download progress; `ravan` while RAVAN is already running just opens it.
 - One-line install: `irm …/scripts/install.ps1 | iex` installs Git if missing, downloads RAVAN and runs `ravan init`.
 - `ravan` command: `ravan init` sets up a new computer (installs Python and Node.js if missing, after asking), adds `ravan` to your PATH and starts RAVAN; `ravan update` pulls the latest version; `ravan agents` lists the AI researchers found.
 - Search History page in the sidebar: every search so far, grouped by day.

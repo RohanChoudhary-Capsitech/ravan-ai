@@ -23,6 +23,8 @@ After that, in any new terminal:
 | `ravan` | start RAVAN and open it in the browser |
 | `ravan update` | get the latest version from GitHub, then start |
 | `ravan agents` | show which AI researchers are installed |
+| `ravan stop` | stop RAVAN (or press Ctrl+C in its window, or close that window) |
+| `ravan uninstall` | remove RAVAN (asks first; offers to keep a copy of your data) |
 | `ravan help` | list the commands |
 
 The steps below explain the same thing in detail, and how to bring your data from the old computer.
