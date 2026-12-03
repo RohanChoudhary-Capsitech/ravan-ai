@@ -1,10 +1,29 @@
 # Setup on Windows (new computer)
 
+**Short version:** install Git, then in a terminal:
+```powershell
+git clone https://github.com/RohanChoudhary-Capsitech/ravan-ai.git "D:\RAVAN AI"
+cd "D:\RAVAN AI"
+.\ravan init
+```
+`ravan init` installs Python and Node.js if they are missing (it asks first), installs RAVAN's packages, builds the
+page, adds the `ravan` command, shows which AI researchers it found, and starts RAVAN in your browser.
+After that, in any new terminal:
+
+| Command | What it does |
+|---|---|
+| `ravan` | start RAVAN and open it in the browser |
+| `ravan update` | get the latest version from GitHub, then start |
+| `ravan agents` | show which AI researchers are installed |
+| `ravan help` | list the commands |
+
+The steps below explain the same thing in detail, and how to bring your data from the old computer.
+
 Everything runs on your own computer. The code comes from GitHub; your clients, notes and settings are in one
 database file that you copy over yourself (it is never on GitHub).
 
 ## 1. Install the tools (once)
-Open **PowerShell** and run:
+`ravan init` does this for you (except Git). To do it yourself, open **PowerShell** and run:
 ```powershell
 winget install Git.Git
 winget install Python.Python.3.13
@@ -31,7 +50,7 @@ git clone https://github.com/RohanChoudhary-Capsitech/ravan-ai.git "RAVAN AI"
 ```
 
 ## 4. Start it
-Double-click **`Start RAVAN.cmd`** in the RAVAN AI folder. The first start takes a few minutes (it installs Python
+In the RAVAN AI folder run `.\ravan init` the first time, and `ravan` after that. Or double-click **`Start RAVAN.cmd`** in the RAVAN AI folder. The first start takes a few minutes (it installs Python
 and web packages and builds the page); later starts take seconds. Your browser opens http://127.0.0.1:8765.
 Keep the black window open while you use RAVAN; closing it stops RAVAN.
 
@@ -55,13 +74,11 @@ Not included: the research logs in `workspace\runs\` (copy that folder too if yo
 sign-ins (step 2).
 
 ## Updating later
-```powershell
-cd "D:\RAVAN AI"; git pull
-```
-Then start RAVAN as usual: the start script installs new packages and rebuilds the page when something changed.
+`ravan update` (it runs `git pull`, installs new packages and rebuilds the page when something changed).
 
 ## Problems
 - **"Python … is not installed" / "Node.js is not installed"**: the start window prints the `winget` command to run.
+- **"ravan is not recognized"**: open a new terminal after `ravan init`, or run `.\ravan` inside the RAVAN AI folder.
 - **Port 8765 already in use**: RAVAN is probably already running in another window. Or start it on another port:
   `powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Port 8780 -Open`
 - **A researcher shows "not installed"**: see step 2, or set its `RAVAN_..._EXE` variable.

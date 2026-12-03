@@ -1,7 +1,7 @@
 # Starts RAVAN AI on http://127.0.0.1:8765 (loopback only). Safe to run on a brand-new computer and after every
 # "git pull": it installs or updates what changed, then starts the server.
-# Usage: powershell -ExecutionPolicy Bypass -File scripts\start.ps1 [-Rebuild] [-Open] [-Port 8765]
-param([switch]$Rebuild, [switch]$Open, [int]$Port = 8765)
+# Usage: powershell -ExecutionPolicy Bypass -File scripts\start.ps1 [-Rebuild] [-Open] [-Port 8765] [-SetupOnly]
+param([switch]$Rebuild, [switch]$Open, [int]$Port = 8765, [switch]$SetupOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
@@ -9,7 +9,9 @@ function Stop-Missing($what, $install) {
   Write-Host "`n$what is not installed. Install it, close this window, open a new one and run this again:`n  $install`n" -ForegroundColor Red
   exit 1
 }
-$py = if (Get-Command py -ErrorAction SilentlyContinue) { 'py' } elseif (Get-Command python -ErrorAction SilentlyContinue) { 'python' } else { $null }
+# the 'python' in WindowsApps on a fresh Windows only opens the Microsoft Store, so it doesn't count
+$real = { param($n) Get-Command $n -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike '*\WindowsApps\*' } | Select-Object -First 1 }
+$py = if (& $real py) { 'py' } elseif (& $real python) { 'python' } else { $null }
 if (-not $py) { Stop-Missing 'Python 3.12 or newer' 'winget install Python.Python.3.13' }
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { Stop-Missing 'Node.js' 'winget install OpenJS.NodeJS.LTS' }
 
@@ -50,6 +52,7 @@ if ($Rebuild -or -not (Test-Path $built) -or $newest.LastWriteTime -gt (Get-Item
   if ($code) { throw 'frontend build failed' }
 }
 
+if ($SetupOnly) { Write-Host 'RAVAN AI is installed and up to date.' -ForegroundColor Green; exit 0 }
 if ($Open) {  # open the browser once the server answers
   Start-Job { for ($i = 0; $i -lt 60; $i++) { try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:$using:Port/api/health | Out-Null; Start-Process http://127.0.0.1:$using:Port; break } catch { Start-Sleep 1 } } } | Out-Null
 }
