@@ -2,6 +2,7 @@
 
 ## Unreleased
 ### Added
+- Optional Agent-Reach fallback for the quote check: pages RAVAN can't read (JavaScript job boards) are re-read with Agent-Reach's web reader when it is installed. It can only upgrade "could not check" to match/partial. Its logged-in channels are not used.
 - Mobile Gaming Clients campaign (docs/CAMPAIGNS.md): five one-click searches on Find Clients and the Dashboard (clients now, studios, publishing partnerships, porting projects, future opportunities), driven by a mobile-gaming playbook with the target services and customers, query library, sources, qualification rules and exclusions. Results open by type; "Download report" gives the standard research report (coverage, rejected candidates, duplicates, limitations, recommended actions).
 - Game facts on every result: platform (Android / iOS / both), genre, engine and project size, as stated by the source; shown on cards, used in outreach drafts, and filterable under Clients > More filters, together with country, service and "budget stated".
 - Setting "Also show revenue-share projects" (off by default).

@@ -222,3 +222,28 @@ def test_slow_pages_never_block_other_searches_from_saving(client, monkeypatch):
         checker.join()
     rows = db.connect().execute(f"SELECT check_status FROM evidence WHERE id IN ({ids[0]},{ids[1]})").fetchall()
     assert [x[0] for x in rows] == ["match", "match"]
+
+
+def test_agent_reach_reads_pages_that_could_not_be_checked(client, monkeypatch):
+    """A JS-only/blocked page is re-read with Agent-Reach; its text may upgrade the result, never downgrade it."""
+    from app import main
+    monkeypatch.setattr(quotecheck, "fetch_text", lambda url: (_ for _ in ()).throw(quotecheck.CannotCheck("JS page")))
+    monkeypatch.setattr(quotecheck, "compare", lambda q, t: {"READER": ("match", "found"), "BLOCK": ("not_found", "no")}[t])
+    tid = run(client, "ok"); wait(client, tid)
+    lid = client.get(f"/api/leads?task={tid}").json()[0]["id"]
+    monkeypatch.setattr(quotecheck, "reader_text", lambda url: "READER")
+    assert quotecheck.check_evidence(main.con, lead_id=lid) == {"match": 1}
+    assert "Agent-Reach" in client.get(f"/api/leads/{lid}").json()["evidence"][0]["check_detail"]
+    monkeypatch.setattr(quotecheck, "reader_text", lambda url: "BLOCK")  # e.g. Reddit's "you've been blocked" page
+    assert quotecheck.check_evidence(main.con, lead_id=lid) == {"cannot_check": 1}
+
+
+def test_reader_text_uses_agent_reach_only_for_public_pages(monkeypatch):
+    import subprocess
+    monkeypatch.setenv("RAVAN_AGENT_REACH_EXE", "agent-reach")
+    out = '{"ok": true, "items": [{"text": "page words"}]}'
+    monkeypatch.setattr(quotecheck.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0, out, ""))
+    monkeypatch.setattr(quotecheck, "safe_url", lambda u: (u, "8.8.8.8"))
+    assert quotecheck.reader_text("https://jobs.example.com/1") == "page words"
+    monkeypatch.setattr(quotecheck, "safe_url", lambda u: (_ for _ in ()).throw(quotecheck.CannotCheck("private")))
+    assert quotecheck.reader_text("http://127.0.0.1/admin") is None

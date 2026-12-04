@@ -6,14 +6,20 @@ No AI involved. Results per evidence row:
   not_found    - the page loaded but the quote is not there (possible fabrication, or the page changed)
   cannot_check - blocked (403/401/429), scanned or locked PDF, login/JS-only page, timeout, private address, too large
 PDFs (tenders, filings) are read with pypdf.
+Optional fallback: when a page can't be checked and Agent-Reach (github.com/Panniantong/Agent-Reach) is installed,
+its web reader (Jina Reader, which renders JavaScript pages) is asked for the text. It only ever upgrades a
+result to match/partial; a block page it returns can never turn into not_found.
 """
 import functools
 import html
 import http.client
 import io
 import ipaddress
+import json
+import os
 import re
 import socket
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -21,6 +27,7 @@ import urllib.request
 from pypdf import PdfReader
 
 from . import db
+from .providers import _which
 
 TIMEOUT = 15
 MAX_BYTES = 3_000_000
@@ -147,6 +154,21 @@ def fetch_text(url: str) -> str:
     raise CannotCheck("too many redirects")
 
 
+def reader_text(url: str) -> str | None:
+    """Page text from Agent-Reach's web reader, or None. Sends the public URL to Jina's reader service."""
+    exe = os.environ.get("RAVAN_AGENT_REACH_EXE") or _which("agent-reach")
+    if not exe:
+        return None
+    try:
+        safe_url(url)  # never hand a private or local address to another tool
+        p = subprocess.run([exe, "web", "read", url], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=90)
+        d = json.loads(p.stdout)
+    except (CannotCheck, OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+    return " ".join(i.get("text") or "" for i in d.get("items", [])) if d.get("ok") else None
+
+
 def pdf_text(data: bytes) -> str:
     """Text of the first MAX_PDF_PAGES pages. Untrusted input: any parser failure is 'cannot check'."""
     try:
@@ -210,6 +232,7 @@ def check_evidence(con, ev_ids: list[int] | None = None, lead_id: int | None = N
     # searches from saving ("database is locked").
     results: list[tuple[str, str, str, int]] = []
     pages: dict[str, str | CannotCheck] = {}  # one fetch per URL
+    read: dict[str, str | None] = {}  # Agent-Reach fallback, one per URL
     for ev in rows:
         url = ev["source_url"]
         if ev["is_summary"]:  # legacy imports (from_global_standard_v1) store a summary, never the exact words
@@ -222,6 +245,13 @@ def check_evidence(con, ev_ids: list[int] | None = None, lead_id: int | None = N
                     pages[url] = e
             page = pages[url]
             status, detail = ("cannot_check", str(page)) if isinstance(page, CannotCheck) else compare(ev["quote"], page)
+            if status == "cannot_check":
+                if url not in read:
+                    read[url] = reader_text(url)
+                if read[url]:
+                    s2, d2 = compare(ev["quote"], read[url])
+                    if s2 in ("match", "partial"):
+                        status, detail = s2, d2 + " (page read with Agent-Reach)"
         results.append((status, detail, db.now(), ev["id"]))
     con.executemany("UPDATE evidence SET check_status=?, check_detail=?, checked_at=? WHERE id=?", results)
     con.commit()

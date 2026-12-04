@@ -62,6 +62,16 @@ How RAVAN finds them, in this order:
 Run `ravan agents` to see what was found and where. Signing in is separate: RAVAN uses each tool's own login, so a
 tool that is found but not signed in fails its searches until you sign in (step 2's check commands show this).
 
+### Optional: Agent-Reach (reads JavaScript job pages for the quote check)
+RAVAN checks every quote against the source page. Pages built with JavaScript (Ashby, Freelancer) come back empty
+and show "could not check". If [Agent-Reach](https://github.com/Panniantong/Agent-Reach) is installed, RAVAN asks
+its web reader for those pages, which can turn "could not check" into "match". Install it with
+`uv tool install https://github.com/Panniantong/Agent-Reach/archive/refs/tags/v1.6.0.zip` (or set
+`RAVAN_AGENT_REACH_EXE` to its `agent-reach.exe`). You don't need `agent-reach setup`.
+- Privacy: the page link (never your data) is sent to Jina's free reader service (r.jina.ai).
+- RAVAN only uses its public web reader. It never uses Agent-Reach's logged-in channels (Reddit, LinkedIn, X,
+  Facebook, Instagram), which drive a stealth browser signed in as you; that is against RAVAN's source policy.
+
 ## 3. Get RAVAN
 ```powershell
 cd D:\
